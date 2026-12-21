@@ -1,6 +1,6 @@
 local _, A = ...
 local M,D=A.model,A.data
-local db, panel, anchor, mini, category, ctx
+local db, panel, anchor, setMinimapVisible, category, ctx
 local stopCornerResize, syncSizeLabels
 local preview, dragging, tab, hunter=false,false,"Für dich",false
 local WIDTH,HEIGHT=790,510
@@ -419,7 +419,7 @@ local function options()
   b:SetChecked(db[key]);b:SetScript("OnShow",function(self) self:SetChecked(db[key]) end)
   b:SetScript("OnClick",function(self) db[key]=not not self:GetChecked();after() end)
  end
- toggle("minimap","Minimap-Knopf anzeigen",127,function() if mini then mini:SetShown(db.minimap) end end)
+ toggle("minimap","Minimap-Knopf anzeigen",127,function() if setMinimapVisible then setMinimapVisible(db.minimap) end end)
  toggle("locked","Fensterposition sperren",164,function()
   if db.locked then stopMove() end
   panel:SetMovable(not db.locked)
@@ -461,10 +461,11 @@ f:SetScript("OnEvent",function(self,event,unit)
   db.minimap=db.minimap~=false;db.locked=db.locked==true
   build();options()
   if hunter then
-   mini=A.createMinimapLauncher("BegleiterGuideLauncher","BG","Begleiter-Guide",
+   local _, setVisible=A.createMinimapLauncher("BegleiterGuideLauncher","BG","Begleiter-Guide",
     "Interface/Icons/Ability_Hunter_BeastTaming",db,math.pi*1.25,function()
      if panel:IsShown() then panel:Hide() else show(false) end
     end)
+   setMinimapVisible=setVisible
   end
   for _,name in ipairs({"PLAYER_LEVEL_UP","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","UNIT_PET","UNIT_LEVEL",
                           "SPELLS_CHANGED","SPELL_TEXT_UPDATE","DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED"}) do self:RegisterEvent(name) end

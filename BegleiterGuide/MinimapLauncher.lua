@@ -7,7 +7,41 @@ local function direction(y,x)
     return y>=0 and math.pi/2 or -math.pi/2
 end
 
+-- Prefer a real LibDBIcon registration if the libraries are already loaded.
+local function createBrokerLauncher(name, title, icon, db, defaultAngle, toggle)
+    if not LibStub or not LibStub.GetLibrary then return end
+    local broker = LibStub:GetLibrary("LibDataBroker-1.1", true)
+    local icons = LibStub:GetLibrary("LibDBIcon-1.0", true)
+    if not (broker and broker.NewDataObject and icons and icons.Register and icons.GetMinimapButton) then return end
+    local state = db.minimapBroker
+    if type(state) ~= "table" then state = {}; db.minimapBroker = state end
+    if type(state.minimapPos) ~= "number" or state.minimapPos ~= state.minimapPos
+        or math.abs(state.minimapPos) == math.huge then
+        local angle = db.minimapAngle
+        if type(angle) ~= "number" or angle ~= angle or math.abs(angle) == math.huge then angle = defaultAngle end
+        state.minimapPos = math.deg(angle % TAU)
+    end
+    state.hide = not db.minimap
+    local ok, button = pcall(function()
+        local object = broker:NewDataObject(name, {
+            type = "launcher", label = title, icon = icon,
+            OnClick = function(_, mouse) if mouse == "LeftButton" then toggle() end end,
+            OnTooltipShow = function(tip) tip:AddLine(title) end,
+        })
+        if not object then return end
+        icons:Register(name, object, state)
+        return icons:GetMinimapButton(name)
+    end)
+    if not ok or not button then return end
+    return button, function(shown)
+        state.hide = not shown
+        button:SetShown(shown) -- Leave position alone after a collector adopts it.
+    end
+end
+
 function A.createMinimapLauncher(name, label, title, icon, db, defaultAngle, toggle)
+    local brokerButton, brokerVisibility = createBrokerLauncher(name, title, icon, db, defaultAngle, toggle)
+    if brokerButton then return brokerButton, brokerVisibility end
     local map=Minimap
     if not map then return end
     local button=CreateFrame("Button",name,map)
@@ -75,5 +109,5 @@ function A.createMinimapLauncher(name, label, title, icon, db, defaultAngle, tog
     map:HookScript("OnSizeChanged",place)
     place()
     button:SetShown(db.minimap)
-    return button
+    return button, function(shown) button:SetShown(shown) end
 end

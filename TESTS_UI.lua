@@ -277,3 +277,43 @@ assert(guide and guide.shown)
 print("Benannter Minimap-Knopf, Ziehen, Speichern und Sammler-Übergabe: OK")
 
 print("Login, Minimap, Lernstatus, Karten-ID-Fallback, Skalierung und Vorschau: OK")
+
+local registered, state
+local lib = {
+ Register=function(_, name, data, config)
+  assert(name=="BegleiterGuideLauncher" and data.type=="launcher" and data.icon)
+  registered=CreateFrame("Button","LibDBIcon10_"..name,Minimap)
+  state=config
+  registered:SetShown(not state.hide)
+  registered:SetScript("OnClick",data.OnClick)
+ end,
+ GetMinimapButton=function() return registered end,
+}
+LibStub={GetLibrary=function(_, name, silent)
+ assert(silent)
+ if name=="LibDBIcon-1.0" then return lib end
+ if name=="LibDataBroker-1.1" then return {NewDataObject=function(_, _, data) return data end} end
+end}
+class="WARRIOR";load({});assert(not registered)
+class="HUNTER";load({minimapAngle=math.pi/2,minimap=false})
+assert(registered.name=="LibDBIcon10_BegleiterGuideLauncher" and not registered.shown)
+assert(state.hide and math.abs(state.minimapPos-90)<1e-8)
+local check, guide
+for _,w in ipairs(frames) do
+ assert(w.name~="BegleiterGuideLauncher")
+ if w.kind=="CheckButton" and w.point[3]==-127 then check=w end
+ if w.parent==UIParent and w.template=="BackdropTemplate" then guide=w end
+end
+assert(check and guide and not guide.shown)
+local bar=new("Frame",UIParent)
+registered:SetParent(bar)
+registered:SetPoint("CENTER",bar,"LEFT",10,0)
+check:SetChecked(true);click(check)
+assert(registered.shown and not state.hide and registered.point[2]==bar)
+registered.s.OnClick(registered,"RightButton");assert(not guide.shown)
+registered.s.OnClick(registered,"LeftButton");assert(guide.shown)
+check:SetChecked(false);click(check);assert(state.hide and not registered.shown)
+lib.Register=function() error("Register unavailable") end
+load({minimap=true});assert(find("Button","BG",Minimap))
+LibStub=nil
+print("LibDBIcon: nur Jäger, Registrierung, Klick, Sammler und eigener Ersatzknopf: OK")
