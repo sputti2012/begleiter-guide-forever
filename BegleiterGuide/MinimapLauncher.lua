@@ -33,6 +33,16 @@ local function createBrokerLauncher(name, title, icon, db, defaultAngle, toggle)
         return icons:GetMinimapButton(name)
     end)
     if not ok or not button then return end
+    local function raiseInOneForAll(self)
+        local bar = self:GetParent()
+        if not bar or bar ~= OneForAllMinimapCollectorBar then return end
+        if self.SetFixedFrameStrata then self:SetFixedFrameStrata(false) end
+        if self.SetFixedFrameLevel then self:SetFixedFrameLevel(false) end
+        self:SetFrameStrata(bar:GetFrameStrata())
+        self:SetFrameLevel(math.max(self:GetFrameLevel(), bar:GetFrameLevel() + 5))
+    end
+    button:HookScript("OnShow", raiseInOneForAll)
+    raiseInOneForAll(button)
     return button, function(shown)
         state.hide = not shown
         button:SetShown(shown) -- Leave position alone after a collector adopts it.

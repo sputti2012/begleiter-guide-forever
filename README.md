@@ -1,6 +1,6 @@
 # Begleiter-Guide für WoW Forever
 
-**0.1.5-alpha · Deutsch · Allianz, Stufe 1–60 · Minimap-Anbindung offline geprüft**
+**0.1.6-alpha · Deutsch · Allianz, Stufe 1–60 · Minimap-Anbindung offline geprüft**
 
 Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere passt zum Leveln? Wo lerne ich die nächste Fähigkeit? DaylightUI ist nicht erforderlich.
 

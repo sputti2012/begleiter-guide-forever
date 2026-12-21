@@ -307,9 +307,19 @@ end
 assert(check and guide and not guide.shown)
 local bar=new("Frame",UIParent)
 registered:SetParent(bar)
+OneForAllMinimapCollectorBar=bar
+local strata, level, strataFixed, levelFixed = "LOW", 8, true, true
+bar.GetFrameStrata=function() return "MEDIUM" end
+bar.GetFrameLevel=function() return 5 end
+registered.SetFixedFrameStrata=function(_, fixed) strataFixed=fixed end
+registered.SetFixedFrameLevel=function(_, fixed) levelFixed=fixed end
+registered.GetFrameLevel=function() return level end
+registered.SetFrameLevel=function(_, value) assert(not levelFixed);level=value end
+registered.SetFrameStrata=function(_, value) assert(not strataFixed);strata=value end
 registered:SetPoint("CENTER",bar,"LEFT",10,0)
 check:SetChecked(true);click(check)
 assert(registered.shown and not state.hide and registered.point[2]==bar)
+assert(strata=="MEDIUM" and level==10)
 registered.s.OnClick(registered,"RightButton");assert(not guide.shown)
 registered.s.OnClick(registered,"LeftButton");assert(guide.shown)
 check:SetChecked(false);click(check);assert(state.hide and not registered.shown)
