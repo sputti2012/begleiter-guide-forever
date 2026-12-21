@@ -130,4 +130,57 @@ level=10;f.s.OnEvent(f,"PLAYER_LEVEL_UP")
 assert(find("FontString","Jägerquest zum Zähmen",panel))
 level=60;f.s.OnEvent(f,"PLAYER_LEVEL_UP")
 assert(find("FontString","Knurren · Rang 7",panel))
-print("Login, Stufenwechsel, Minimap, Lernen, Karte, Skalierung, Position und Vorschau: OK")
+-- Marcel's live case: hunter in Stormwind, cat level 21, Westfall source on a different map ID.
+class,level,pet="HUNTER",22,true
+function UnitLevel(w) return w=="pet" and 21 or level end
+function UnitCreatureFamily() return "Katze" end
+function GetRealZoneText() return "Sturmwind" end
+function C_Map.GetBestMapForUnit() return 1453 end
+function C_Map.GetMapInfo(id)
+ local maps={[1453]={name="Sturmwind",parentMapID=1415},[1436]={name="Westfall",parentMapID=1415}}
+ return maps[id]
+end
+function OpenWorldMap(id) opened=true;mapID=id end
+C_SpellBook.GetSpellBookItemInfo=function() return {name="Knurren",subName="",spellID=14917} end
+f=load({})
+click(find("Button","BG",Minimap));panel=find("Frame",nil,UIParent)
+assert(find("FontString","Kralle · Rang 3",panel))
+assert(find("FontString","Küstenkriecher · Stufe 17–18",panel))
+click(find("Button","Tierfähigkeiten",panel))
+assert(find("FontString","Ab Tierstufe 20 · Trainer · Im Tierzauberbuch bestätigt",panel))
+click(find("Button","Für dich",panel))
+opened,mapID=nil,nil
+click(find("Button","Fundgebiet zeigen",panel))
+assert(opened and mapID==1436, "Westfall mit 1436 muss sich direkt öffnen")
+click(find("Button","Für dich",panel))
+click(find("Button","Gelernt markieren",panel))
+assert(BegleiterGuideDB.manual.claw==3,"Kralle muss auf der Übersicht manuell markierbar sein")
+click(find("Button","Tierfähigkeiten",panel))
+assert(find("FontString","Ab Tierstufe 16 · Lerntier · Von dir als gelernt markiert",panel))
+
+-- Once the pet actually knows the rank, the pet spell ID wins over empty rank text.
+C_SpellBook.GetSpellBookItemInfo=function() return {name="Kralle",subName="",spellID=16829} end
+assert(f.events.SPELL_TEXT_UPDATE)
+f.s.OnEvent(f,"SPELL_TEXT_UPDATE")
+assert(find("FontString","Ab Tierstufe 16 · Lerntier · Im Tierzauberbuch bestätigt",panel))
+
+-- A different client map layout: search public map children, then open a regular map on failure.
+function C_Map.GetMapInfo(id)
+ if id==1453 then return {name="Sturmwind",parentMapID=1415} end
+ if id==52 then return {name="Falsches Gebiet"} end
+end
+function C_Map.GetMapChildrenInfo(root,_,desc)
+ assert(desc==true)
+ return root==1415 and {{name="Westfall",mapID=2500}} or {}
+end
+C_SpellBook.GetSpellBookItemInfo=function() return {name="Knurren",spellID=14917} end
+BegleiterGuideDB.manual.claw=nil
+click(find("Button","Für dich",panel));opened,mapID=nil,nil
+click(find("Button","Fundgebiet zeigen",panel))
+assert(opened and mapID==2500)
+C_Map.GetMapChildrenInfo=nil
+click(find("Button","Für dich",panel));opened,mapID=nil,nil
+click(find("Button","Fundgebiet zeigen",panel))
+assert(opened and mapID==nil)
+assert(find("FontString","Karte geöffnet. Fundgebiet: Westfall (keine direkte Zuordnung).",panel))
+print("Login, Minimap, Lernstatus, Karten-ID-Fallback, Skalierung und Vorschau: OK")

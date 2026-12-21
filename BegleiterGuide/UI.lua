@@ -38,7 +38,7 @@ local function petRanks()
     sub=sub or read("string",C_Spell.GetSpellSubtext,id)
     name=name or read("string",C_Spell.GetSpellName,id)
    end
-   local key,rank=M.spellRank(name,sub)
+   local key,rank=M.spellRank(name,sub,id)
    if key then out[key]=math.max(out[key] or 0,rank) end
   end
  end
@@ -143,18 +143,63 @@ end
 local function zoneName(id) return D.zone[id] and D.zone[id][1] or "Gebiet unbekannt" end
 local function zoneMap(row)
  if not row or preview then return end
- if read("boolean",InCombatLockdown) then foot:SetText("Die Gebietskarte lässt sich nach dem Kampf öffnen.");return end
- local z=D.zone[row.zone]
- local function valid(id)
-  if not id or id<=0 then return false end
-  local map=read("table",C_Map and C_Map.GetMapInfo,id)
-  return z and map and readable(map.name,"string") and (map.name==z[1] or map.name==z[2])
+ if read("boolean",InCombatLockdown) then
+  foot:SetText("Die Gebietskarte lässt sich nach dem Kampf öffnen.")
+  return
  end
- local id=(ctx.zone==row.zone and valid(ctx.activeMap) and ctx.activeMap) or (valid(row.zone) and row.zone)
- if id and WorldMapFrame and WorldMapFrame.SetMapID and ShowUIPanel then
-  ShowUIPanel(WorldMapFrame);WorldMapFrame:SetMapID(id)
- else
-  foot:SetText("Diese Gebietskarte konnte nicht sicher zugeordnet werden.")
+ local z=D.zone[row.zone]
+ if not z then return end
+ local function matches(map)
+  return readable(map,"table") and readable(map.name,"string") and (map.name==z[1] or map.name==z[2])
+ end
+ local function valid(id)
+  return id and id>0 and matches(read("table",C_Map and C_Map.GetMapInfo,id))
+ end
+ local id
+ if ctx.zone==row.zone and valid(ctx.activeMap) then id=ctx.activeMap
+ elseif valid(row.zone) then id=row.zone
+ elseif valid(D.mapAliases[row.zone]) then id=D.mapAliases[row.zone] end
+
+ if not id and C_Map and C_Map.GetMapChildrenInfo then
+  -- Follow the live client's map hierarchy for zones with different IDs.
+  local roots,visited={947,946,1415,1414,12,13},{}
+  local current=ctx.activeMap
+  for _=1,5 do
+   if not current or visited[current] then break end
+   visited[current]=true
+   local parent=read("table",C_Map.GetMapInfo,current)
+   current=parent and readable(parent.parentMapID,"number") and parent.parentMapID or nil
+   if current and current>0 then table.insert(roots,1,current) end
+  end
+  local looked={}
+  for _,root in ipairs(roots) do
+   if not looked[root] then
+    looked[root]=true
+    local child=read("table",C_Map.GetMapChildrenInfo,root,nil,true)
+    if child then
+     for _,info in ipairs(child) do
+      if matches(info) and readable(info.mapID,"number") and info.mapID>0 then
+       id=info.mapID;break
+      end
+     end
+    end
+    if id then break end
+   end
+  end
+ end
+
+ if not OpenWorldMap and C_AddOns and C_AddOns.LoadAddOn then pcall(C_AddOns.LoadAddOn,"Blizzard_WorldMap") end
+ local opened
+ if OpenWorldMap then
+  if id then opened=pcall(OpenWorldMap,id) else opened=pcall(OpenWorldMap) end
+ elseif WorldMapFrame and ShowUIPanel then
+  opened=pcall(ShowUIPanel,WorldMapFrame)
+  if opened and id and WorldMapFrame.SetMapID then opened=pcall(WorldMapFrame.SetMapID,WorldMapFrame,id) end
+ end
+ if opened and not id then
+  foot:SetText("Karte geöffnet. Fundgebiet: "..zoneName(row.zone).." (keine direkte Zuordnung).")
+ elseif not opened then
+  foot:SetText("Karte nicht verfügbar. Fundgebiet: "..zoneName(row.zone)..".")
  end
 end
 local summary,tag,hero,sub
@@ -177,7 +222,9 @@ end
 local function focusSource(row,isTrainer)
  if not row then return end
  tab="Fundorte";focus={row=row,trainer=isTrainer};refresh()
+ zoneMap(row)
 end
+local toggleLearned
 local function cardData(card,p)
  local isTrainer=card.kind=="trainer"
  card.heading:SetText(isTrainer and "BEIM TIERTRAINER" or "VON EINEM LERNTIER")
@@ -196,6 +243,10 @@ local function cardData(card,p)
  card.status:SetText(p and status(p) or "")
  card.action:SetEnabled(source~=nil)
  card.action.row=source
+ card.mark.skill=p
+ card.mark:SetShown(p~=nil and not p.petConfirmed)
+ card.mark:SetEnabled(not preview)
+ card.mark:SetText(p and p.learned and "Zurücksetzen" or "Gelernt markieren")
 end
 local function setCardVisible(card,value)
  for _,f in ipairs(card.parts) do f:SetShown(value) end
@@ -210,7 +261,7 @@ local function bestFor(plan,isTrainer)
  end
  return first
 end
-local function toggleLearned(p)
+toggleLearned=function(p)
  if preview or not p then return end
  if (db.manual[p.id] or 0)>=p.rank then db.manual[p.id]=nil else db.manual[p.id]=p.rank end
  refresh()
@@ -265,7 +316,9 @@ refresh=function()
   if unlock then destination:SetShown(true);destination:SetEnabled(not preview);destination.row=unlock end
   foot:SetText("Der Guide zeigt Lernwege. Das Zähmen und Trainieren machst du im Spiel.")
  elseif main then
-  cardData(cards[1],bestFor(plan,false));cardData(cards[2],bestFor(plan,true))
+  if supported then
+   cardData(cards[1],bestFor(plan,false));cardData(cards[2],bestFor(plan,true))
+  end
   foot:SetText(alt and ("Alternative · "..describe(alt,false).." · "..zoneName(alt.zone)) or "Fundorte sind bekannte Gebiete, keine Live-Positionen.")
  elseif tab=="Tierfähigkeiten" then
   for i,p in ipairs(plan) do
@@ -323,9 +376,10 @@ local function build()
   c.heading=left("",x+12,237,w-24,10,true);c.name=left("",x+12,262,w-24,17)
   c.source=left("",x+12,297,w-24,11);c.where=left("",x+12,320,w-24,10)
   c.status=left("",x+12,346,w-24,10);c.status:SetTextColor(.77,.74,.65)
-  c.action=button(panel,kind=="trainer" and "Trainer finden" or "Fundgebiet zeigen",x+12,379,170,
+  c.action=button(panel,kind=="trainer" and "Trainer finden" or "Fundgebiet zeigen",x+12,379,141,
     function(b) focusSource(b.row,kind=="trainer") end)
-  c.parts={bg,c.heading,c.name,c.source,c.where,c.status,c.action}
+  c.mark=button(panel,"Gelernt markieren",x+158,379,151,function(b) toggleLearned(b.skill) end)
+  c.parts={bg,c.heading,c.name,c.source,c.where,c.status,c.action,c.mark}
   return c
  end
  cards[1]=makeCard(22,403,"wild");cards[2]=makeCard(437,331,"trainer")
@@ -407,7 +461,7 @@ f:SetScript("OnEvent",function(self,event,unit)
    mini:SetShown(db.minimap)
   end
   for _,name in ipairs({"PLAYER_LEVEL_UP","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","UNIT_PET","UNIT_LEVEL",
-                          "SPELLS_CHANGED","DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED"}) do self:RegisterEvent(name) end
+                          "SPELLS_CHANGED","SPELL_TEXT_UPDATE","DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED"}) do self:RegisterEvent(name) end
  elseif event=="DISPLAY_SIZE_CHANGED" or event=="UI_SCALE_CHANGED" then apply()
  elseif event~="UNIT_PET" and event~="UNIT_LEVEL" or readable(unit,"string") and (unit=="player" or unit=="pet") then
   refresh()

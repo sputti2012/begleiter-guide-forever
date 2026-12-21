@@ -21,10 +21,18 @@ function M.family(name)
  if not name then return end
  for k,n in pairs(D.family) do if name==n[1] or name==n[2] then return k end end
 end
-function M.spellRank(name,sub)
- if type(name)~="string" or type(sub)~="string" then return end
- local r=tonumber(sub:match("^Rang%s+(%d+)$") or sub:match("^Rank%s+(%d+)$"))
+function M.spellRank(name,sub,id)
+ local exact=D.petSpellIDs[id]
+ if exact then return exact[1],exact[2] end
+ if type(name)~="string" then return end
+ local function explicitRank(text)
+  if type(text)~="string" then return end
+  return tonumber(text:match("^%s*Rang%s+(%d+)%s*$") or text:match("^%s*Rank%s+(%d+)%s*$"))
+ end
+ local base,suffix=name:match("^(.-)%s*%(([^()]*)%)$")
+ local r=explicitRank(sub) or explicitRank(suffix)
  if not r then return end
+ if explicitRank(suffix) then name=base end
  for key,ability in pairs(D.abilities) do
   if name==ability.de or name==ability.en then return key,r end
   for _,alias in ipairs(ability.aliases or {}) do if name==alias then return key,r end end

@@ -25,6 +25,11 @@ D.zone[22]={"Westliche Pestländer","Western Plaguelands",4}
 D.zone[198]={"Hyjal","Mount Hyjal",3}
 D.zone[26]={"Hinterland","The Hinterlands",4}
 D.zone[-55]={"Flusslande","Riverglades",4} -- Internal ID, not a Blizzard map ID.
+-- Candidates are accepted only after checking the zone name in the running client.
+D.mapAliases={[14]=1417,[15]=1418,[17]=1419,[22]=1422,[25]=1424,[26]=1425,[27]=1426,
+ [37]=1429,[47]=1431,[48]=1432,[49]=1433,[50]=1434,[51]=1435,[52]=1436,[56]=1437,
+ [62]=1439,[63]=1440,[66]=1443,[69]=1444,[70]=1445,[71]=1446,[77]=1448,[83]=1452,
+ [84]=1453,[87]=1455}
 D.unlockDwarf={name="Grif Wildheart",zone=27,where="Kharanos · Jägerquest ab Stufe 10"}
 D.trainer = {
  {name="Peria Lamenur",zone=27,where="Kharanos · 46,6 / 54,0"},
@@ -44,6 +49,12 @@ D.abilities = {
  armor={de="Natürliche Rüstung",en="Natural Armor",trainer=true,levels={ [1]=1,[2]=12,[3]=18,[4]=24,[5]=30,[6]=36,[7]=42,[8]=48,[9]=54,[10]=60 }},
  stamina={de="Große Ausdauer",en="Great Stamina",trainer=true,levels={ [1]=1,[2]=12,[3]=18,[4]=24,[5]=30,[6]=36,[7]=42,[8]=48,[9]=54,[10]=60 }},
 }
+-- Pet spell IDs verified in Forever; never inferred from action IDs.
+D.petSpellIDs={}
+for k,ids in pairs({claw={16827,16828,16829,16830,16831,16832,3010,3009},
+                    growl={2649,14916,14917,14918,14919,14920,14921}}) do
+ for rank,id in ipairs(ids) do D.petSpellIDs[id]={k,rank} end
+end
 -- name, family, creature level range, zone, skills, availability. English fallback for unverified German names.
 local function beast(name,family,lo,hi,zone,teaches,flag)
  return {name=name,family=family,lo=lo,hi=hi,zone=zone,teaches=teaches or {},flag=flag}
@@ -57,7 +68,7 @@ D.beasts = {
  beast("Mangeclaw","bear",11,11,27,{claw=2},"Questgegner"),
  beast("Distelbär","bear",11,12,62,{claw=2}),
  beast("Black Bear Patriarch","bear",16,17,48,{claw=3}),
- beast("Shorecrawler","crab",17,18,52,{claw=3}),
+ beast("Küstenkriecher","crab",17,18,52,{claw=3}),
  beast("Ghost Saber","cat",19,20,62,{claw=3},"Besonderer Spawn"),
  beast("Elder Ashenvale Bear","bear",25,26,63,{claw=4}),
  beast("Mondpirscher","cat",14,15,62),

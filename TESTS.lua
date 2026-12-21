@@ -13,6 +13,11 @@ assert(M.zone(0,"Wald von Elwynn")==37 and M.zone(nil,"Loch Modan")==48)
 assert(M.family("Bär")=="bear" and M.family("Cat")=="cat" and M.family("gar nichts")==nil)
 local key,rank=M.spellRank("Kralle","Rang 2");assert(key=="claw" and rank==2)
 assert(not M.spellRank("Knurren",""))
+local k,r=M.spellRank("Kralle","",16829);assert(k=="claw" and r==3)
+k,r=M.spellRank(nil,nil,14917);assert(k=="growl" and r==3)
+k,r=M.spellRank("Kralle (Rang 3)","");assert(k=="claw" and r==3)
+assert(not M.spellRank("Kralle","25 Fokus"))
+assert(not M.spellRank("Kralle",nil,999999))
 local function get(ctx,key)
  for _,p in ipairs(M.plan(ctx)) do if p.id==key then return p end end
 end
