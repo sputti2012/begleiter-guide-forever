@@ -460,15 +460,11 @@ f:SetScript("OnEvent",function(self,event,unit)
   db.x,db.y=M.fraction(db.x),M.fraction(db.y)
   db.minimap=db.minimap~=false;db.locked=db.locked==true
   build();options()
-  if hunter and Minimap then
-   mini=button(Minimap,"BG",0,0,34,function() if panel:IsShown() then panel:Hide() else show(false) end end)
-   mini:ClearAllPoints();mini:SetPoint("BOTTOMLEFT",Minimap,"BOTTOMLEFT",-7,7)
-   mini:SetFrameLevel(Minimap:GetFrameLevel()+5)
-   mini:HookScript("OnEnter",function(b)
-    if GameTooltip then GameTooltip:SetOwner(b,"ANCHOR_LEFT");GameTooltip:SetText("Begleiter-Guide");GameTooltip:Show() end
-   end)
-   mini:HookScript("OnLeave",function() if GameTooltip then GameTooltip:Hide() end end)
-   mini:SetShown(db.minimap)
+  if hunter then
+   mini=A.createMinimapLauncher("BegleiterGuideLauncher","BG","Begleiter-Guide",
+    "Interface/Icons/Ability_Hunter_BeastTaming",db,math.pi*1.25,function()
+     if panel:IsShown() then panel:Hide() else show(false) end
+    end)
   end
   for _,name in ipairs({"PLAYER_LEVEL_UP","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","UNIT_PET","UNIT_LEVEL",
                           "SPELLS_CHANGED","SPELL_TEXT_UPDATE","DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED"}) do self:RegisterEvent(name) end

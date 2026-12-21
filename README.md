@@ -1,6 +1,6 @@
 # Begleiter-Guide für WoW Forever
 
-**0.1.3-alpha · Deutsch · Allianz, Stufe 1–60 · Offline geprüft, nicht im Liveclient getestet**
+**0.1.4-alpha · Deutsch · Allianz, Stufe 1–60 · Offline geprüft, nicht im Liveclient getestet**
 
 Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere passt zum Leveln? Wo lerne ich die nächste Fähigkeit? DaylightUI ist nicht erforderlich.
 
@@ -13,6 +13,8 @@ Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere 
 3. **Optionen → AddOns → Begleiter-Guide**: Vorschau, Minimap, Größen getrennt von 85–140 %, Fensterposition sperren oder zentrieren. Die Einstellungen und manuelle Notizen bleiben auf dem Gerät pro Charakter gespeichert.
 
 **Fenstergröße:** Ziehe den kleinen Griff unten rechts. Das Fenster skaliert im gleichen Seitenverhältnis und speichert die Größe. Die Schriftgröße änderst du separat im Menü. Der Griff funktioniert auch bei gesperrter Fensterposition.
+
+**Minimap:** Der Minimap-Knopf ist ein Standardknopf mit einem eigenen Namen. [OneForAll](https://github.com/BenYtt/wow-forever-addons/blob/main/OneForAll/README.txt) kann ihn bei aktivem Minimap-Sammler in die Leiste hinter der goldenen **1** aufnehmen. Wenn der Knopf direkt an der Minimap steht, kannst du ihn mit gedrückter linker Maustaste am Kartenrand verschieben. Die Position bleibt pro Charakter gespeichert. Im Sammler übernimmt OneForAll die Position.
 
 ## Was diese Alpha kann
 

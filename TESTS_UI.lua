@@ -6,6 +6,13 @@ local function new(kind,parent,template)
  frames[#frames+1]=w;return w
 end
 function widget:SetPoint(...) self.point={...} end
+function widget:GetParent() return self.parent end
+function widget:SetParent(parent) self.parent=parent end
+function widget:GetScript(e) return self.s[e] end
+function widget:SetNormalTexture(texture) self.texture=texture end
+function widget:SetHighlightTexture() end
+function widget:RegisterForClicks() end
+
 function widget:ClearAllPoints() self.point=nil end
 function widget:SetSize(w,h) self.width,self.height=w,h end
 function widget:SetWidth(w) self.width=w end
@@ -42,9 +49,9 @@ for _,name in ipairs({"SetFrameLevel","SetNormalFontObject","SetHighlightFontObj
  "SetBackdrop","SetBackdropColor","SetBackdropBorderColor","RegisterForDrag","Raise"}) do widget[name]=function() end end
 
 UIParent=new("Frame");UIParent:SetSize(1920,1080)
-Minimap=new("Frame",UIParent)
+Minimap=new("Frame",UIParent);Minimap:SetSize(160,160)
 GameFontNormal,GameFontHighlight,GameFontDisable={},{},{}
-function CreateFrame(kind,_,parent,template) return new(kind,parent,template) end
+function CreateFrame(kind,name,parent,template) local f=new(kind,parent,template);f.name=name;return f end
 function CreateFont() return new("Font") end
 local class,pet,level="HUNTER",true,10
 function UnitClass() return "Jäger",class end
@@ -70,12 +77,12 @@ Settings={RegisterCanvasLayoutCategory=function(box) opts=box;return {GetID=func
 local function load(db)
  frames={};BegleiterGuideDB=db
  local a={}
- for _,file in ipairs({"Data","Model","CornerResize","UI"}) do assert(loadfile("BegleiterGuide/"..file..".lua"))("BegleiterGuide",a) end
+ for _,file in ipairs({"Data","Model","CornerResize","MinimapLauncher","UI"}) do assert(loadfile("BegleiterGuide/"..file..".lua"))("BegleiterGuide",a) end
  local f=frames[1];f.s.OnEvent(f,"PLAYER_LOGIN");return f
 end
 local function find(kind,ss,parent)
  for _,w in ipairs(frames) do
-  if w.kind==kind and (not ss or w.text==ss) and (not parent or w.parent==parent) and w.shown then return w end
+  if w.kind==kind and (not ss or (w.text==ss or w.launcherLabel==ss)) and (not parent or w.parent==parent) and w.shown then return w end
  end
 end
 local function click(b) assert(b and b.enabled and b.shown,debug.traceback(b and tostring(b.text) or "missing button"));b.s.OnClick(b) end
@@ -105,7 +112,7 @@ for _,b in ipairs(frames) do if b.parent==opts and b.text=="+" then plus[#plus+1
 click(plus[1]);assert(panel.scale==1.05 and BegleiterGuideDB.window==105)
 click(plus[2]);assert(BegleiterGuideDB.text==105 and panel.scale==1.05)
 local grip
-for _,w in ipairs(frames) do if w.s.OnDragStart and not w.isCornerResize then grip=w end end
+for _,w in ipairs(frames) do if w.parent==panel and w.s.OnDragStart and not w.isCornerResize then grip=w end end
 grip.s.OnDragStart();assert(panel.moving)
 panel.x,panel.y=1200/1.05,620/1.05
 grip.s.OnDragStop()
@@ -223,5 +230,50 @@ grip.s.OnDragStart()
 frame:Hide()
 assert(not grip.s.OnUpdate)
 print("Griff: Skalierung, fester Ausgangspunkt, Grenzen und Abbruch: OK")
+
+-- OneForAll uses a named, square, clickable button under Minimap.
+class="HUNTER";level=22;pet=true;load({})
+local stored=BegleiterGuideDB
+
+Minimap.x,Minimap.y=100,100
+local btn=find("Button","BG",Minimap)
+assert(btn and btn.name=="BegleiterGuideLauncher" and btn.width==28 and btn.height==28 and btn.texture)
+assert(not btn.name:match("^Minimap") and not btn.name:match("^OneForAll"))
+local guide
+for _,f in ipairs(frames) do if f.parent==UIParent and f.template=="BackdropTemplate" then guide=f end end
+assert(guide and not guide.shown)
+local sx,sy
+function GetCursorPosition() return sx,sy end
+function GetMinimapShape() return "SQUARE" end
+local factor=Minimap:GetEffectiveScale()
+sx,sy=150*factor,150*factor
+btn.s.OnMouseDown(btn)
+btn.s.OnDragStart(btn)
+assert(btn.s.OnUpdate)
+btn.s.OnUpdate(btn)
+assert(math.abs(stored.minimapAngle-math.pi/4)<1e-8)
+assert(math.abs(btn.point[4]-84)<1e-8 and math.abs(btn.point[5]-84)<1e-8)
+btn.s.OnDragStop(btn)
+btn.s.OnClick(btn)
+assert(not guide.shown and not btn.s.OnUpdate)
+btn.s.OnMouseDown(btn);btn.s.OnClick(btn)
+assert(guide.shown)
+btn.s.OnMouseDown(btn);btn.s.OnClick(btn)
+load(stored)
+btn=find("Button","BG",Minimap)
+assert(math.abs(btn.point[4]-84)<1e-8 and math.abs(btn.point[5]-84)<1e-8)
+-- Simulate the collector moving the actual button into its bar.
+local bar=new("Frame",UIParent)
+btn:SetParent(bar)
+btn:SetPoint("LEFT",bar,"LEFT",10,0)
+btn.s.OnDragStart(btn)
+assert(not btn.s.OnUpdate)
+Minimap.s.OnSizeChanged(Minimap)
+assert(btn:GetParent()==bar and btn.point[2]==bar)
+guide=nil
+for _,f in ipairs(frames) do if f.parent==UIParent and f.template=="BackdropTemplate" then guide=f end end
+btn.s.OnMouseDown(btn);btn.s.OnClick(btn)
+assert(guide and guide.shown)
+print("Benannter Minimap-Knopf, Ziehen, Speichern und Sammler-Übergabe: OK")
 
 print("Login, Minimap, Lernstatus, Karten-ID-Fallback, Skalierung und Vorschau: OK")
