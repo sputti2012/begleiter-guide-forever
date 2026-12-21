@@ -1,0 +1,415 @@
+local _, A = ...
+local M,D=A.model,A.data
+local db, panel, anchor, mini, category, ctx
+local preview, dragging, tab, hunter=false,false,"Für dich",false
+local WIDTH,HEIGHT=790,510
+local labels, buttonFonts={},{}
+local refresh
+local foot
+
+local function readable(v,kind)
+ return (not issecretvalue or not issecretvalue(v)) and type(v)==kind
+end
+local function read(kind,fn,...)
+ if not fn then return end
+ local ok,v=pcall(fn,...)
+ if ok and readable(v,kind) then return v end
+end
+local function petRanks()
+ local out={}
+ local bank=Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Pet
+ if not (bank and C_SpellBook) then return out end
+ local n=read("number",C_SpellBook.HasPetSpells)
+ if not n then return out end
+ for i=1,math.min(100,n) do
+  local info=read("table",C_SpellBook.GetSpellBookItemInfo,i,bank)
+  if info then
+   local name=readable(info.name,"string") and info.name or nil
+   local sub=readable(info.subName,"string") and info.subName or nil
+   local id=readable(info.spellID,"number") and info.spellID or nil
+   if (not name or not sub) and C_SpellBook.GetSpellBookItemName then
+    local ok,bookName,bookSub=pcall(C_SpellBook.GetSpellBookItemName,i,bank)
+    if ok then
+     if not name and readable(bookName,"string") then name=bookName end
+     if not sub and readable(bookSub,"string") then sub=bookSub end
+    end
+   end
+   if id and C_Spell then
+    sub=sub or read("string",C_Spell.GetSpellSubtext,id)
+    name=name or read("string",C_Spell.GetSpellName,id)
+   end
+   local key,rank=M.spellRank(name,sub)
+   if key then out[key]=math.max(out[key] or 0,rank) end
+  end
+ end
+ return out
+end
+local function player()
+ if preview then return M.demo() end
+ local zone=read("number",C_Map and C_Map.GetBestMapForUnit,"player")
+ local pet=read("boolean",UnitExists,"pet")
+ local petLevel=pet and read("number",UnitLevel,"pet") or nil
+ local race
+ if UnitRace then
+  local ok,_,code=pcall(UnitRace,"player")
+  if ok and readable(code,"string") then race=code end
+ end
+ return {level=read("number",UnitLevel,"player"),faction=read("string",UnitFactionGroup,"player"),race=race,
+  zone=M.zone(zone,read("string",GetRealZoneText) or read("string",GetZoneText)),activeMap=zone,
+  pet=pet and read("string",UnitName,"pet") or nil,
+  petLevel=(petLevel and petLevel>=1) and petLevel or nil,
+  family=pet and M.family(read("string",UnitCreatureFamily,"pet")) or nil,
+  petRanks=pet and petRanks() or {},manual=db.manual}
+end
+local function place()
+ if not anchor or dragging then return end
+ local w,h=UIParent:GetWidth(),UIParent:GetHeight()
+ if w<=0 or h<=0 then return end
+ local s=panel:GetEffectiveScale()/UIParent:GetEffectiveScale()
+ local x,y=M.placement(w,h,WIDTH*s,HEIGHT*s,db.x,db.y)
+ anchor:ClearAllPoints();anchor:SetPoint("CENTER",UIParent,"BOTTOMLEFT",x,y)
+ panel:ClearAllPoints();panel:SetPoint("CENTER",anchor,"CENTER")
+end
+local function apply()
+ local w,h=UIParent:GetWidth(),UIParent:GetHeight()
+ local fit=math.min(1.40,math.max(1,w-24)/WIDTH,math.max(1,h-24)/HEIGHT)
+ local scale=math.min(db.window/100,fit)
+ panel:SetScale(scale)
+ local text=db.text/100*math.min(1,fit/.85)/scale
+ for _,group in ipairs({labels,buttonFonts}) do
+  for _,f in ipairs(group) do f[1]:SetFont(f[2],f[3]*text,f[4]) end
+ end
+ place()
+end
+local function stopMove()
+ if not dragging then return end
+ panel:StopMovingOrSizing();dragging=false
+ local x,y=panel:GetCenter()
+ local w,h=UIParent:GetWidth(),UIParent:GetHeight()
+ if x and y and w>0 and h>0 then
+  local s=panel:GetEffectiveScale()/UIParent:GetEffectiveScale()
+  db.x=M.fraction((x*s-(UIParent:GetLeft() or 0))/w)
+  db.y=M.fraction((y*s-(UIParent:GetBottom() or 0))/h)
+ end
+ place()
+end
+local function label(parent,text,x,y,w,font,size)
+ local f=parent:CreateFontString(nil,"OVERLAY",font or "GameFontHighlight")
+ f:SetPoint("TOPLEFT",x,-y); f:SetWidth(w)
+ f:SetJustifyH("LEFT");f:SetWordWrap(false);f:SetMaxLines(1)
+ if parent==panel then
+  local file,_,flags=f:GetFont()
+  if file then labels[#labels+1]={f,file,size or 12,flags or ""} end
+ end
+ f:SetText(text or "")
+ return f
+end
+local function button(parent,text,x,y,w,fn)
+ local b=CreateFrame("Button",nil,parent,"UIPanelButtonTemplate")
+ b:SetSize(w,29);b:SetPoint("TOPLEFT",x,-y)
+ if parent==panel then
+  if #buttonFonts==0 then
+   for i,src in ipairs({GameFontNormal,GameFontHighlight,GameFontDisable}) do
+    local f=CreateFont("BegleiterGuideButton"..i)
+    f:CopyFontObject(src)
+    local file,_,flags=f:GetFont()
+    buttonFonts[i]={f,file,11,flags or ""}
+   end
+  end
+  if #buttonFonts==3 then
+   b:SetNormalFontObject(buttonFonts[1][1]);b:SetHighlightFontObject(buttonFonts[2][1]);b:SetDisabledFontObject(buttonFonts[3][1])
+  end
+ end
+ b:SetText(text);b:SetScript("OnClick",fn)
+ return b
+end
+local function rect(x,y,w,h,r,g,b)
+ local t=panel:CreateTexture(nil,"BACKGROUND")
+ t:SetPoint("TOPLEFT",x,-y);t:SetSize(w,h);t:SetColorTexture(r,g,b,1)
+ return t
+end
+local function left(text,x,y,w,size,gold)
+ local f=label(panel,text,x,y,w,"GameFontHighlight",size)
+ if gold then f:SetTextColor(1,.80,.52) end
+ return f
+end
+local function show(asPreview)
+ if not asPreview and not hunter then return end
+ if preview~=asPreview then tab="Für dich" end
+ preview=asPreview
+ if panel:IsShown() then refresh() else panel:Show() end
+ if panel.Raise then panel:Raise() end
+end
+local function zoneName(id) return D.zone[id] and D.zone[id][1] or "Gebiet unbekannt" end
+local function zoneMap(row)
+ if not row or preview then return end
+ if read("boolean",InCombatLockdown) then foot:SetText("Die Gebietskarte lässt sich nach dem Kampf öffnen.");return end
+ local z=D.zone[row.zone]
+ local function valid(id)
+  if not id or id<=0 then return false end
+  local map=read("table",C_Map and C_Map.GetMapInfo,id)
+  return z and map and readable(map.name,"string") and (map.name==z[1] or map.name==z[2])
+ end
+ local id=(ctx.zone==row.zone and valid(ctx.activeMap) and ctx.activeMap) or (valid(row.zone) and row.zone)
+ if id and WorldMapFrame and WorldMapFrame.SetMapID and ShowUIPanel then
+  ShowUIPanel(WorldMapFrame);WorldMapFrame:SetMapID(id)
+ else
+  foot:SetText("Diese Gebietskarte konnte nicht sicher zugeordnet werden.")
+ end
+end
+local summary,tag,hero,sub
+local cards,rows={},{}
+local focus,destination
+local function describe(row,trainer)
+ if not row then return "" end
+ if trainer then return row.name.." · "..zoneName(row.zone) end
+ return ("%s · Stufe %d%s%s"):format(row.name,row.lo,row.hi>row.lo and ("–"..row.hi) or "",
+    row.flag and " · "..row.flag or "")
+end
+local function abilityName(p)
+ return ("%s · Rang %d"):format(p.ability.de,p.rank)
+end
+local function status(p)
+ if p.petConfirmed then return "Im Tierzauberbuch bestätigt" end
+ if p.learned then return "Von dir als gelernt markiert" end
+ return "Lernstatus nicht erkannt"
+end
+local function focusSource(row,isTrainer)
+ if not row then return end
+ tab="Fundorte";focus={row=row,trainer=isTrainer};refresh()
+end
+local function cardData(card,p)
+ local isTrainer=card.kind=="trainer"
+ card.heading:SetText(isTrainer and "BEIM TIERTRAINER" or "VON EINEM LERNTIER")
+ card.name:SetText(p and abilityName(p) or "Kein Vorschlag vorhanden")
+ local source=p and (p.trainer or p.source)
+ local future=p and p.future
+ card.source:SetText(source and describe(source,isTrainer)
+   or (future and ("Erste bekannte Quelle ab Jägerstufe "..future.lo))
+   or (p and "Keine passende Quelle in dieser Alpha" or ""))
+ local route=""
+ if source then
+  route=isTrainer and source.where or zoneName(source.zone)
+  if not isTrainer and source.hi>ctx.level then route=route.." · nur Tiere bis Stufe "..ctx.level end
+ end
+ card.where:SetText(future and (future.name.." · "..zoneName(future.zone)) or route)
+ card.status:SetText(p and status(p) or "")
+ card.action:SetEnabled(source~=nil)
+ card.action.row=source
+end
+local function setCardVisible(card,value)
+ for _,f in ipairs(card.parts) do f:SetShown(value) end
+end
+local function bestFor(plan,isTrainer)
+ local first
+ for _,p in ipairs(plan) do
+  if (p.ability.trainer==true)==isTrainer then
+   first=first or p
+   if not p.petConfirmed and not p.learned and (p.source or p.trainer) then return p end
+  end
+ end
+ return first
+end
+local function toggleLearned(p)
+ if preview or not p then return end
+ if (db.manual[p.id] or 0)>=p.rank then db.manual[p.id]=nil else db.manual[p.id]=p.rank end
+ refresh()
+end
+local function rowText(i,title,detail,p)
+ local row=rows[i]
+ row.title:SetText(title or "");row.detail:SetText(detail or "")
+ local marked=p and not p.petConfirmed
+ row.mark:SetShown(marked and true or false)
+ row.mark:SetEnabled(not preview)
+ row.mark.skill=p
+ if marked then row.mark:SetText(p.learned and "Zurücksetzen" or "Als gelernt markieren") end
+end
+refresh=function()
+ if not panel or not panel:IsShown() then return end
+ ctx=player()
+ local level=ctx.level
+ local phase=M.phase(ctx)
+ local supported=phase=="train"
+ local unlock=M.unlock(ctx)
+ summary:SetText((preview and "VORSCHAU · " or "").."Jäger · "..(level and "Stufe "..level or "Stufe unbekannt").." · "..zoneName(ctx.zone))
+ local starter,alt
+ if supported then starter,alt=M.fit(ctx) end
+ local plan=supported and M.plan(ctx) or {}
+ if supported and ctx.pet then
+  hero:SetText(ctx.pet..(ctx.petLevel and " · Stufe "..ctx.petLevel or ""))
+  sub:SetText(ctx.family and "Familie: "..D.family[ctx.family][1].." · Ein Wechsel ist für neue Ränge nicht nötig." or "Tierfamilie nicht erkannt. Es erscheinen nur allgemeine Fähigkeiten.")
+  tag:SetText("Behalten")
+ elseif supported then
+  hero:SetText(starter and "Ohne Tier: "..starter.name or "Kein aktiver Begleiter")
+  sub:SetText(starter and zoneName(starter.zone).." · Empfehlung fürs Solo-Leveln" or "Ruf dein Tier für persönliche Vorschläge.")
+  tag:SetText("")
+ elseif phase=="prepare" then
+  hero:SetText("Dein erstes Tier kannst du ab Stufe 10 zähmen.")
+  sub:SetText(unlock and (unlock.name.." · Kharanos, Dun Morogh") or "Sprich auf Stufe 10 mit deinem Jäger-Ausbilder.")
+  tag:SetText("")
+ else
+  hero:SetText("Diese Alpha unterstützt Allianz-Jäger von Stufe 1 bis 60.")
+  sub:SetText("Über Optionen → AddOns lässt sich die Vorschau öffnen.")
+  tag:SetText("")
+ end
+ local main=tab=="Für dich"
+ local starterHelp=phase=="prepare" or (supported and not ctx.pet and level==10)
+ setCardVisible(cards[1],main and supported and not starterHelp)
+ setCardVisible(cards[2],main and supported and not starterHelp)
+ for i=1,#rows do rowText(i) end
+ destination:SetShown(false);destination.row=nil
+ if starterHelp then
+  rowText(1,"Jägerquest zum Zähmen",unlock and (unlock.name.." · "..unlock.where) or "Auf Stufe 10 bei deinem Jäger-Ausbilder nach der Quest fragen.")
+  rowText(2,"Danach","Ein Tier auf deinem Level oder darunter zähmen.")
+  if starter then rowText(3,"Fürs Solo-Leveln",describe(starter,false).." · "..zoneName(starter.zone)) end
+  if unlock then destination:SetShown(true);destination:SetEnabled(not preview);destination.row=unlock end
+  foot:SetText("Der Guide zeigt Lernwege. Das Zähmen und Trainieren machst du im Spiel.")
+ elseif main then
+  cardData(cards[1],bestFor(plan,false));cardData(cards[2],bestFor(plan,true))
+  foot:SetText(alt and ("Alternative · "..describe(alt,false).." · "..zoneName(alt.zone)) or "Fundorte sind bekannte Gebiete, keine Live-Positionen.")
+ elseif tab=="Tierfähigkeiten" then
+  for i,p in ipairs(plan) do
+   rowText(i,abilityName(p),("Ab Tierstufe %d · %s · %s"):format(p.min,p.ability.trainer and "Trainer" or "Lerntier",status(p)),p)
+  end
+  foot:SetText("„Als gelernt markieren“ ist eine private Notiz, kein Training im Spiel.")
+ else
+  if focus then
+   local r=focus.row
+   rowText(1,describe(r,focus.trainer),focus.trainer and r.where or zoneName(r.zone))
+   if focus.trainer then rowText(2,"Beim Tiertrainer lernen","Danach die Fähigkeit im Spiel deinem Tier beibringen.")
+   else
+    rowText(2,"1. Passendes Exemplar zähmen","Stallplatz prüfen und ein Tier auf deinem Level oder darunter wählen.")
+    rowText(3,"2. Fähigkeit nutzen, bis du den Rang lernst","Danach dem eigentlichen Begleiter über das Tiertraining beibringen.")
+   end
+   destination:SetShown(true);destination:SetEnabled(not preview);destination.row=r
+  elseif supported then
+   if starter then rowText(1,"Robuster Begleiter",describe(starter,false).." · "..zoneName(starter.zone)) end
+   if alt then rowText(2,"Alternative",describe(alt,false).." · "..zoneName(alt.zone)) end
+   local t=M.trainer(ctx.zone)
+   rowText(3,"Tiertrainer",describe(t,true).." · "..t.where);destination:SetShown(true);destination:SetEnabled(not preview);destination.row=t
+  end
+  foot:SetText(preview and "Vorschaudaten · Kartenaktion ist im Beispiel deaktiviert." or "Die Gebietskarte zeigt keine exakten Spawnpunkte.")
+ end
+end
+
+local function build()
+ panel=CreateFrame("Frame",nil,UIParent,"BackdropTemplate")
+ anchor=CreateFrame("Frame",nil,UIParent);anchor:SetSize(1,1)
+ panel:SetSize(WIDTH,HEIGHT);panel:SetClampedToScreen(true);panel:SetFrameStrata("DIALOG")
+ panel:EnableMouse(true);panel:SetMovable(not db.locked)
+ panel:SetBackdrop({bgFile="Interface/Buttons/WHITE8X8",edgeFile="Interface/Buttons/WHITE8X8",edgeSize=1})
+ panel:SetBackdropColor(.083,.077,.068,1);panel:SetBackdropBorderColor(.49,.36,.23,1)
+ rect(1,1,WIDTH-2,3,.75,.56,.34)
+ rect(2,4,WIDTH-4,69,.15,.13,.11)
+ left("Begleiter-Guide",22,13,685,22,true)
+ summary=left("",22,44,685,12)
+ local grip=CreateFrame("Frame",nil,panel)
+ grip:SetPoint("TOPLEFT");grip:SetSize(WIDTH-48,68)
+ grip:EnableMouse(true);grip:RegisterForDrag("LeftButton")
+ grip:SetScript("OnDragStart",function() if not db.locked and not dragging then dragging=true;panel:StartMoving() end end)
+ grip:SetScript("OnDragStop",stopMove)
+ local close=CreateFrame("Button",nil,panel,"UIPanelCloseButton");close:SetPoint("TOPRIGHT",-4,-4)
+ for i,name in ipairs({"Für dich","Tierfähigkeiten","Fundorte"}) do
+  button(panel,name,22+(i-1)*153,82,145,function() tab=name;focus=nil;refresh() end)
+ end
+ button(panel,"Einstellungen",620,82,148,function() if category and Settings.OpenToCategory then Settings.OpenToCategory(category:GetID()) end end)
+ rect(22,126,746,72,.17,.15,.12)
+ hero=left("",32,134,683,16,true)
+ sub=left("",32,162,686,11)
+ tag=left("",676,135,86,11);tag:SetTextColor(.67,.83,.58)
+ local function makeCard(x,w,kind)
+  local c={kind=kind}
+  local bg=rect(x,224,w,202,.16,.135,.11)
+  c.heading=left("",x+12,237,w-24,10,true);c.name=left("",x+12,262,w-24,17)
+  c.source=left("",x+12,297,w-24,11);c.where=left("",x+12,320,w-24,10)
+  c.status=left("",x+12,346,w-24,10);c.status:SetTextColor(.77,.74,.65)
+  c.action=button(panel,kind=="trainer" and "Trainer finden" or "Fundgebiet zeigen",x+12,379,170,
+    function(b) focusSource(b.row,kind=="trainer") end)
+  c.parts={bg,c.heading,c.name,c.source,c.where,c.status,c.action}
+  return c
+ end
+ cards[1]=makeCard(22,403,"wild");cards[2]=makeCard(437,331,"trainer")
+ for i=1,5 do
+  local y=217+(i-1)*45
+  local r={title=left("",31,y,539,12,true),detail=left("",31,y+20,539,10)}
+  r.mark=button(panel,"Als gelernt markieren",581,y+5,186,function(b) toggleLearned(b.skill) end)
+  rows[i]=r
+ end
+ destination=button(panel,"Gebietskarte öffnen",22,411,182,function(b) zoneMap(b.row) end)
+ foot=left("",22,456,746,11)
+ panel:SetScript("OnShow",function() apply();refresh() end)
+ panel:SetScript("OnHide",function() stopMove();preview=false;tab="Für dich";focus=nil end)
+ panel:Hide();apply()
+end
+local function options()
+ if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
+ local box=CreateFrame("Frame")
+ label(box,"Begleiter-Guide",16,16,450,"GameFontNormalHuge")
+ label(box,"Allianz · Stufe 1–60 · Kein automatisches Zähmen oder Trainieren",16,49,550)
+ local open=button(box,"Guide öffnen",16,78,152,function() show(false) end)
+ open:SetEnabled(hunter)
+ button(box,"Vorschau testen",178,78,156,function() focus=nil;show(true) end)
+ local function toggle(key,title,y,after)
+  local b=CreateFrame("CheckButton",nil,box,"UICheckButtonTemplate")
+  b:SetPoint("TOPLEFT",12,-y)
+  local l=label(box,title,51,y+8,430);l:SetTextColor(1,1,1)
+  b:SetChecked(db[key]);b:SetScript("OnShow",function(self) self:SetChecked(db[key]) end)
+  b:SetScript("OnClick",function(self) db[key]=not not self:GetChecked();after() end)
+ end
+ toggle("minimap","Minimap-Knopf anzeigen",127,function() if mini then mini:SetShown(db.minimap) end end)
+ toggle("locked","Fensterposition sperren",164,function()
+  if db.locked then stopMove() end
+  panel:SetMovable(not db.locked)
+ end)
+ local lines={}
+ local function size(key,title,y)
+  label(box,title,16,y+7,185,"GameFontNormal")
+  local v=label(box,"",239,y+7,64);v:SetJustifyH("CENTER")
+  local minus,plus
+  local function update()
+   v:SetText(("%d %%"):format(db[key]));minus:SetEnabled(db[key]>85);plus:SetEnabled(db[key]<140)
+  end
+  local function move(n) db[key]=M.scale(db[key]+n);apply();update() end
+  minus=button(box,"−",200,y,34,function() move(-5) end)
+  plus=button(box,"+",307,y,34,function() move(5) end)
+  lines[#lines+1]=update;update()
+ end
+ size("window","Fenstergröße",209);size("text","Schriftgröße",248)
+ button(box,"Größen zurücksetzen",16,291,190,function()
+  db.window,db.text=100,100;apply()
+  for _,fn in ipairs(lines) do fn() end
+ end)
+ button(box,"Fenster zentrieren",215,291,173,function() stopMove();db.x,db.y=.5,.5;place() end)
+ category=Settings.RegisterCanvasLayoutCategory(box,"Begleiter-Guide");Settings.RegisterAddOnCategory(category)
+end
+local f=CreateFrame("Frame")
+f:RegisterEvent("PLAYER_LOGIN")
+f:SetScript("OnEvent",function(self,event,unit)
+ if event=="PLAYER_LOGIN" then
+  local _,class=UnitClass("player")
+  hunter=readable(class,"string") and class=="HUNTER"
+  if type(BegleiterGuideDB)~="table" then BegleiterGuideDB={} end
+  db=BegleiterGuideDB
+  if type(db.manual)~="table" then db.manual={} end
+  for k,v in pairs(db.manual) do if not D.abilities[k] or type(v)~="number" or v~=v or not D.abilities[k].levels[v] then db.manual[k]=nil end end
+  db.window,db.text=M.scale(db.window),M.scale(db.text)
+  db.x,db.y=M.fraction(db.x),M.fraction(db.y)
+  db.minimap=db.minimap~=false;db.locked=db.locked==true
+  build();options()
+  if hunter and Minimap then
+   mini=button(Minimap,"BG",0,0,34,function() if panel:IsShown() then panel:Hide() else show(false) end end)
+   mini:ClearAllPoints();mini:SetPoint("BOTTOMLEFT",Minimap,"BOTTOMLEFT",-7,7)
+   mini:SetFrameLevel(Minimap:GetFrameLevel()+5)
+   mini:HookScript("OnEnter",function(b)
+    if GameTooltip then GameTooltip:SetOwner(b,"ANCHOR_LEFT");GameTooltip:SetText("Begleiter-Guide");GameTooltip:Show() end
+   end)
+   mini:HookScript("OnLeave",function() if GameTooltip then GameTooltip:Hide() end end)
+   mini:SetShown(db.minimap)
+  end
+  for _,name in ipairs({"PLAYER_LEVEL_UP","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","UNIT_PET","UNIT_LEVEL",
+                          "SPELLS_CHANGED","DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED"}) do self:RegisterEvent(name) end
+ elseif event=="DISPLAY_SIZE_CHANGED" or event=="UI_SCALE_CHANGED" then apply()
+ elseif event~="UNIT_PET" and event~="UNIT_LEVEL" or readable(unit,"string") and (unit=="player" or unit=="pet") then
+  refresh()
+ end
+end)

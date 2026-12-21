@@ -1,0 +1,109 @@
+local _, A = ...
+local D = A.data
+local M = {}; A.model = M
+function M.scale(n)
+ if type(n)~="number" or n~=n then return 100 end
+ return math.max(85,math.min(140,math.floor(n/5+.5)*5))
+end
+function M.fraction(n)
+ if type(n)~="number" or n~=n then return .5 end
+ return math.max(0,math.min(1,n))
+end
+function M.placement(w,h,fw,fh,x,y)
+ local a,b=math.min(w/2,fw/2),math.min(h/2,fh/2)
+ return math.max(a,math.min(w-a,w*M.fraction(x))),math.max(b,math.min(h-b,h*M.fraction(y)))
+end
+function M.zone(id,name)
+ if name then for key,z in pairs(D.zone) do if name==z[1] or name==z[2] then return key end end
+ elseif D.zone[id] then return id end
+end
+function M.family(name)
+ if not name then return end
+ for k,n in pairs(D.family) do if name==n[1] or name==n[2] then return k end end
+end
+function M.spellRank(name,sub)
+ if type(name)~="string" or type(sub)~="string" then return end
+ local r=tonumber(sub:match("^Rang%s+(%d+)$") or sub:match("^Rank%s+(%d+)$"))
+ if not r then return end
+ for key,ability in pairs(D.abilities) do
+  if name==ability.de or name==ability.en then return key,r end
+  for _,alias in ipairs(ability.aliases or {}) do if name==alias then return key,r end end
+ end
+end
+local function geo(a,b)
+ if a==b then return 0 end
+ if D.zone[a] and D.zone[b] and D.zone[a][3]==D.zone[b][3] then return 1 end
+ return 2
+end
+function M.scoreBeast(b,level,zone)
+ return geo(b.zone,zone)*30 + math.max(0,level-b.hi)*2 + (b.hi>level and 6 or 0) + (b.flag and 110 or 0)
+end
+function M.tames(ctx,predicate)
+ local out={}
+ for i,b in ipairs(D.beasts) do
+  if b.lo<=ctx.level and predicate(b) then out[#out+1]={b=b,i=i,score=M.scoreBeast(b,ctx.level,ctx.zone)} end
+ end
+ table.sort(out,function(x,y) return x.score==y.score and x.i<y.i or x.score<y.score end)
+ return out
+end
+function M.trainer(zone)
+ local best,d
+ for _,t in ipairs(D.trainer) do
+  local q=geo(t.zone,zone)
+  if not d or q<d then best,d=t,q end
+ end
+ return best
+end
+function M.phase(ctx)
+ if ctx.faction~="Alliance" or not ctx.level or ctx.level<1 or ctx.level>60 then return "unsupported" end
+ if ctx.level<10 then return "prepare" end
+ return "train"
+end
+function M.unlock(ctx)
+ if M.phase(ctx)=="unsupported" then return end
+ if ctx.race=="Dwarf" then return D.unlockDwarf end
+end
+function M.fit(ctx)
+ local cat=M.tames(ctx,function(b) return b.family=="cat" and b.hi>=ctx.level-6 end)[1]
+ local bear=M.tames(ctx,function(b) return b.family=="bear" and b.hi>=ctx.level-6 end)[1]
+ local robust=bear or M.tames(ctx,function(b)
+  return not b.flag and b.hi>=ctx.level-5 and (b.family=="croc" or b.family=="turtle" or b.family=="wolf")
+ end)[1]
+ local alt=ctx.family=="cat" and robust or cat
+ return robust and robust.b, alt and alt.b
+end
+function M.plan(ctx)
+ local out={}
+ if M.phase(ctx)~="train" then return out end
+ local level=ctx.petLevel or ctx.level
+ local manual=ctx.manual or {}
+ local known=ctx.petRanks or {}
+ for _,key in ipairs({"claw","bite","growl","armor","stamina"}) do
+  local a=D.abilities[key]
+  -- Without a readable/known family offer only the generally trainable skills.
+  if a.trainer or a.families[ctx.family] then
+   local best
+   for rank,min in pairs(a.levels) do
+    if min<=level and (not best or rank>best) then best=rank end
+   end
+   if best then
+    local source=M.tames(ctx,function(b) return b.teaches[key]==best end)[1]
+    local future
+    if not source and not a.trainer then
+     for _,b in ipairs(D.beasts) do
+      if b.teaches[key]==best and b.lo>ctx.level
+       and (not future or b.lo<future.lo or (b.lo==future.lo and future.flag and not b.flag)) then future=b end
+     end
+    end
+    local learned=(manual[key] or 0)>=best
+    local petConfirmed=(known[key] or 0)>=best
+    out[#out+1]={id=key,rank=best,min=a.levels[best],ability=a,source=source and source.b,future=future,
+      trainer=a.trainer and M.trainer(ctx.zone) or nil, learned=learned,petConfirmed=petConfirmed}
+   end
+  end
+ end
+ return out
+end
+function M.demo()
+ return {level=10,petLevel=10,pet="Bär",family="bear",zone=37,faction="Alliance",race="Dwarf",manual={},petRanks={claw=1}}
+end

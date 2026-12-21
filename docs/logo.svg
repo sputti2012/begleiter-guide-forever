@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+<defs><radialGradient id="bg"><stop stop-color="#4c5440"/><stop offset="1" stop-color="#1b221e"/></radialGradient>
+<linearGradient id="rim"><stop stop-color="#ebc68c"/><stop offset="1" stop-color="#9d764a"/></linearGradient></defs>
+<rect width="400" height="400" fill="url(#bg)"/>
+<rect x="17" y="17" width="366" height="366" rx="38" fill="none" stroke="#95805a" opacity=".8" stroke-width="2"/>
+<circle cx="200" cy="170" r="118" fill="#242a22" stroke="url(#rim)" stroke-width="6"/>
+<circle cx="200" cy="170" r="103" fill="none" stroke="#565747" stroke-width="1.5"/>
+<path d="M200 86v18m0 132v18m-84-84h18m132 0h18" stroke="#a48c60" stroke-width="2"/>
+<path d="M148 199c0-21 25-53 52-53s52 32 52 53c0 31-31 13-52 13s-52 18-52-13Z" fill="#d2b37e"/>
+<g fill="#e1c38f"><ellipse cx="145" cy="153" rx="13" ry="20" transform="rotate(-27 145 153)"/>
+<ellipse cx="180" cy="126" rx="14" ry="21" transform="rotate(-12 180 126)"/>
+<ellipse cx="220" cy="126" rx="14" ry="21" transform="rotate(12 220 126)"/>
+<ellipse cx="255" cy="153" rx="13" ry="20" transform="rotate(27 255 153)"/></g>
+<text x="200" y="327" text-anchor="middle" fill="#f3d9ac" font-family="DejaVu Sans" font-weight="bold" font-size="21" letter-spacing="2">COMPANION TRAIL</text>
+<path d="M170 346h60" stroke="#b69261" stroke-width="2" stroke-linecap="round"/>
+</svg>

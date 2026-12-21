@@ -1,0 +1,133 @@
+local frames={}
+local widget={}
+widget.__index=widget
+local function new(kind,parent,template)
+ local w=setmetatable({kind=kind,parent=parent,template=template,s={},events={},shown=true,enabled=true},widget)
+ frames[#frames+1]=w;return w
+end
+function widget:SetPoint(...) self.point={...} end
+function widget:ClearAllPoints() self.point=nil end
+function widget:SetSize(w,h) self.width,self.height=w,h end
+function widget:SetWidth(w) self.width=w end
+function widget:GetWidth() return self.width end
+function widget:GetHeight() return self.height end
+function widget:GetLeft() return 0 end
+function widget:GetBottom() return 0 end
+function widget:GetCenter() return self.x,self.y end
+function widget:SetScale(s) self.scale=s end
+function widget:GetEffectiveScale() return (self.scale or 1)*(self.parent and self.parent:GetEffectiveScale() or 1) end
+function widget:GetFont() return "Fonts/mock.ttf",12,"" end
+function widget:SetFont(_,size) assert(size>0);self.fontSize=size end
+function widget:CopyFontObject() end
+function widget:CreateFontString() return new("FontString",self) end
+function widget:CreateTexture() return new("Texture",self) end
+function widget:SetText(t) self.text=t end
+function widget:SetScript(e,f) self.s[e]=f end
+function widget:HookScript(e,f) self.s[e]=f end
+function widget:RegisterEvent(e) self.events[e]=true end
+function widget:IsShown() return self.shown end
+function widget:SetShown(x) if x then self:Show() else self:Hide() end end
+function widget:Show() if not self.shown then self.shown=true;if self.s.OnShow then self.s.OnShow(self) end end end
+function widget:Hide() if self.shown then self.shown=false;if self.s.OnHide then self.s.OnHide(self) end end end
+function widget:SetEnabled(v) self.enabled=v end
+function widget:SetChecked(v) self.checked=v end
+function widget:GetChecked() return self.checked end
+function widget:SetMovable(v) self.movable=v end
+function widget:StartMoving() assert(self.movable);self.moving=true end
+function widget:StopMovingOrSizing() self.moving=false end
+function widget:GetFrameLevel() return 1 end
+for _,name in ipairs({"SetFrameLevel","SetNormalFontObject","SetHighlightFontObject","SetDisabledFontObject","SetJustifyH",
+ "SetWordWrap","SetMaxLines","SetTextColor","SetColorTexture","SetFrameStrata","SetClampedToScreen","EnableMouse",
+ "SetBackdrop","SetBackdropColor","SetBackdropBorderColor","RegisterForDrag","Raise"}) do widget[name]=function() end end
+
+UIParent=new("Frame");UIParent:SetSize(1920,1080)
+Minimap=new("Frame",UIParent)
+GameFontNormal,GameFontHighlight,GameFontDisable={},{},{}
+function CreateFrame(kind,_,parent,template) return new(kind,parent,template) end
+function CreateFont() return new("Font") end
+local class,pet,level="HUNTER",true,10
+function UnitClass() return "Jäger",class end
+function UnitRace() return "Zwerg","Dwarf" end
+function UnitLevel(w) return w=="pet" and 10 or level end
+function UnitExists(w) return w=="pet" and pet end
+function UnitName() return "Knut" end
+function UnitFactionGroup() return "Alliance" end
+function UnitCreatureFamily() return "Bär" end
+local mapID,opened
+function InCombatLockdown() return false end
+WorldMapFrame={SetMapID=function(_,id) mapID=id end}
+function ShowUIPanel() opened=true end
+C_Map={GetBestMapForUnit=function()return 37 end,GetMapInfo=function(id)return {name=id==37 and "Wald von Elwynn" or "Sturmwind"} end}
+Enum={SpellBookSpellBank={Pet=1}}
+C_SpellBook={HasPetSpells=function() return 1 end,GetSpellBookItemInfo=function(i,b)
+ assert(i==1 and b==1);return {name="Kralle",subName="Rang 2"}
+end}
+local opts
+Settings={RegisterCanvasLayoutCategory=function(box) opts=box;return {GetID=function()return 1 end} end,
+ RegisterAddOnCategory=function() end,OpenToCategory=function(id)assert(id==1) end}
+
+local function load(db)
+ frames={};BegleiterGuideDB=db
+ local a={}
+ for _,file in ipairs({"Data","Model","UI"}) do assert(loadfile("BegleiterGuide/"..file..".lua"))("BegleiterGuide",a) end
+ local f=frames[1];f.s.OnEvent(f,"PLAYER_LOGIN");return f
+end
+local function find(kind,ss,parent)
+ for _,w in ipairs(frames) do
+  if w.kind==kind and (not ss or w.text==ss) and (not parent or w.parent==parent) and w.shown then return w end
+ end
+end
+local function click(b) assert(b and b.enabled and b.shown,debug.traceback(b and tostring(b.text) or "missing button"));b.s.OnClick(b) end
+local f=load({manual={fake=1,claw=99}})
+assert(f.events.UNIT_LEVEL and not BegleiterGuideDB.manual.fake and not BegleiterGuideDB.manual.claw)
+local mini=find("Button","BG",Minimap);assert(mini)
+click(mini)
+local panel=find("Frame",nil,UIParent);assert(panel and panel.template=="BackdropTemplate")
+assert(find("FontString","Knut · Stufe 10",panel))
+click(find("Button","Tierfähigkeiten",panel))
+assert(find("FontString","Ab Tierstufe 8 · Lerntier · Im Tierzauberbuch bestätigt",panel))
+local mark=find("Button","Als gelernt markieren",panel);click(mark)
+assert(BegleiterGuideDB.manual.bite==2)
+click(find("Button","Zurücksetzen",panel))
+assert(BegleiterGuideDB.manual.bite==nil)
+click(find("Button","Vorschau testen",opts))
+assert(find("FontString","VORSCHAU · Jäger · Stufe 10 · Wald von Elwynn",panel))
+click(find("Button","Fundgebiet zeigen",panel))
+assert(not find("Button","Gebietskarte öffnen",panel).enabled)
+assert(not mapID and not opened and next(BegleiterGuideDB.manual)==nil)
+click(mini);assert(not panel.shown)
+click(mini);assert(find("FontString","Knut · Stufe 10",panel))
+click(find("Button","Trainer finden",panel));click(find("Button","Gebietskarte öffnen",panel))
+assert(opened and mapID==84)
+local plus={}
+for _,b in ipairs(frames) do if b.parent==opts and b.text=="+" then plus[#plus+1]=b end end
+click(plus[1]);assert(panel.scale==1.05 and BegleiterGuideDB.window==105)
+click(plus[2]);assert(BegleiterGuideDB.text==105 and panel.scale==1.05)
+local grip
+for _,w in ipairs(frames) do if w.s.OnDragStart then grip=w end end
+grip.s.OnDragStart();assert(panel.moving)
+panel.x,panel.y=1200/1.05,620/1.05
+grip.s.OnDragStop()
+assert(math.abs(BegleiterGuideDB.x-1200/1920)<1e-8)
+local saved=BegleiterGuideDB;saved.locked=true;saved.minimap=false
+load(saved)
+assert(not find("Button","BG",Minimap))
+click(find("Button","Guide öffnen",opts))
+panel=find("Frame",nil,UIParent);assert(not panel.movable)
+assert(math.abs(panel.point[2].point[4]-1200)<1e-8)
+class="WARRIOR"
+load({})
+assert(not find("Button","BG",Minimap) and not find("Button","Guide öffnen",opts).enabled)
+click(find("Button","Vorschau testen",opts))
+assert(find("FontString","Bär · Stufe 10"))
+class,level,pet="HUNTER",9,false
+f=load({})
+click(find("Button","BG",Minimap))
+panel=find("Frame",nil,UIParent)
+assert(find("FontString","Dein erstes Tier kannst du ab Stufe 10 zähmen.",panel))
+assert(find("FontString","Grif Wildheart · Kharanos, Dun Morogh",panel))
+level=10;f.s.OnEvent(f,"PLAYER_LEVEL_UP")
+assert(find("FontString","Jägerquest zum Zähmen",panel))
+level=60;f.s.OnEvent(f,"PLAYER_LEVEL_UP")
+assert(find("FontString","Knurren · Rang 7",panel))
+print("Login, Stufenwechsel, Minimap, Lernen, Karte, Skalierung, Position und Vorschau: OK")
