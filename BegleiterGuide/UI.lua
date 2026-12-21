@@ -1,6 +1,7 @@
 local _, A = ...
 local M,D=A.model,A.data
 local db, panel, anchor, mini, category, ctx
+local stopCornerResize, syncSizeLabels
 local preview, dragging, tab, hunter=false,false,"Für dich",false
 local WIDTH,HEIGHT=790,510
 local labels, buttonFonts={},{}
@@ -70,11 +71,15 @@ local function place()
  anchor:ClearAllPoints();anchor:SetPoint("CENTER",UIParent,"BOTTOMLEFT",x,y)
  panel:ClearAllPoints();panel:SetPoint("CENTER",anchor,"CENTER")
 end
-local function apply()
+local function apply(left,top)
  local w,h=UIParent:GetWidth(),UIParent:GetHeight()
  local fit=math.min(1.40,math.max(1,w-24)/WIDTH,math.max(1,h-24)/HEIGHT)
  local scale=math.min(db.window/100,fit)
  panel:SetScale(scale)
+ if left and top and w>0 and h>0 then
+  db.x=M.fraction((left+WIDTH*scale/2)/w)
+  db.y=M.fraction((top-HEIGHT*scale/2)/h)
+ end
  local text=db.text/100*math.min(1,fit/.85)/scale
  for _,group in ipairs({labels,buttonFonts}) do
   for _,f in ipairs(group) do f[1]:SetFont(f[2],f[3]*text,f[4]) end
@@ -391,8 +396,12 @@ local function build()
  end
  destination=button(panel,"Gebietskarte öffnen",22,411,182,function(b) zoneMap(b.row) end)
  foot=left("",22,456,746,11)
+ stopCornerResize=A.installCornerResize(panel,WIDTH,HEIGHT,M.scale,function(size,left,top)
+  db.window=size
+  apply(left,top)
+ end,function() if syncSizeLabels then syncSizeLabels() end end)
  panel:SetScript("OnShow",function() apply();refresh() end)
- panel:SetScript("OnHide",function() stopMove();preview=false;tab="Für dich";focus=nil end)
+ panel:SetScript("OnHide",function() stopCornerResize();stopMove();preview=false;tab="Für dich";focus=nil end)
  panel:Hide();apply()
 end
 local function options()
@@ -416,6 +425,7 @@ local function options()
   panel:SetMovable(not db.locked)
  end)
  local lines={}
+ syncSizeLabels=function() for _,fn in ipairs(lines) do fn() end end
  local function size(key,title,y)
   label(box,title,16,y+7,185,"GameFontNormal")
   local v=label(box,"",239,y+7,64);v:SetJustifyH("CENTER")

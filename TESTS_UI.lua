@@ -11,7 +11,8 @@ function widget:SetSize(w,h) self.width,self.height=w,h end
 function widget:SetWidth(w) self.width=w end
 function widget:GetWidth() return self.width end
 function widget:GetHeight() return self.height end
-function widget:GetLeft() return 0 end
+function widget:GetLeft() return self.left or 0 end
+function widget:GetTop() return self.top or 0 end
 function widget:GetBottom() return 0 end
 function widget:GetCenter() return self.x,self.y end
 function widget:SetScale(s) self.scale=s end
@@ -69,7 +70,7 @@ Settings={RegisterCanvasLayoutCategory=function(box) opts=box;return {GetID=func
 local function load(db)
  frames={};BegleiterGuideDB=db
  local a={}
- for _,file in ipairs({"Data","Model","UI"}) do assert(loadfile("BegleiterGuide/"..file..".lua"))("BegleiterGuide",a) end
+ for _,file in ipairs({"Data","Model","CornerResize","UI"}) do assert(loadfile("BegleiterGuide/"..file..".lua"))("BegleiterGuide",a) end
  local f=frames[1];f.s.OnEvent(f,"PLAYER_LOGIN");return f
 end
 local function find(kind,ss,parent)
@@ -104,7 +105,7 @@ for _,b in ipairs(frames) do if b.parent==opts and b.text=="+" then plus[#plus+1
 click(plus[1]);assert(panel.scale==1.05 and BegleiterGuideDB.window==105)
 click(plus[2]);assert(BegleiterGuideDB.text==105 and panel.scale==1.05)
 local grip
-for _,w in ipairs(frames) do if w.s.OnDragStart then grip=w end end
+for _,w in ipairs(frames) do if w.s.OnDragStart and not w.isCornerResize then grip=w end end
 grip.s.OnDragStart();assert(panel.moving)
 panel.x,panel.y=1200/1.05,620/1.05
 grip.s.OnDragStop()
@@ -183,4 +184,44 @@ click(find("Button","Für dich",panel));opened,mapID=nil,nil
 click(find("Button","Fundgebiet zeigen",panel))
 assert(opened and mapID==nil)
 assert(find("FontString","Karte geöffnet. Fundgebiet: Westfall (keine direkte Zuordnung).",panel))
+
+-- End-to-end resize from the actual bottom-right grip; title size is independent.
+UIParent:SetSize(1920,1080)
+UIParent:SetScale(.8)
+local cx,cy=1000,400
+function GetCursorPosition() return cx,cy end
+class="HUNTER";level=22;pet=true
+local f=load({locked=true,text=125})
+local menu=opts
+local stored=BegleiterGuideDB
+
+click(find("Button","Guide öffnen",menu))
+local frame=find("Frame",nil,UIParent)
+local grip
+for _,w in ipairs(frames) do if w.isCornerResize and w.parent==frame then grip=w end end
+assert(grip and grip.point[1]=="BOTTOMRIGHT" and not frame.movable)
+frame.left=400;frame.top=850
+local title=find("FontString","Begleiter-Guide",frame)
+assert(title)
+local sizeBefore=title.fontSize * frame.scale
+grip.s.OnDragStart()
+assert(grip.s.OnUpdate)
+cx=cx+790*.25*.8;cy=cy-510*.25*.8
+grip.s.OnUpdate()
+assert(stored.window==125 and frame.scale==1.25)
+assert(stored.text==125 and math.abs(title.fontSize*frame.scale-sizeBefore)<1e-8)
+assert(math.abs(frame.point[2].point[4]-(400+790*1.25/2))<1e-8)
+assert(math.abs(frame.point[2].point[5]-(850-510*1.25/2))<1e-8)
+assert(find("FontString","125 %",menu))
+cx=cx+1000;cy=cy-1000;grip.s.OnUpdate()
+assert(stored.window==140)
+cx=cx-2000;cy=cy+2000;grip.s.OnUpdate()
+assert(stored.window==85)
+grip.s.OnDragStop()
+assert(not grip.s.OnUpdate)
+grip.s.OnDragStart()
+frame:Hide()
+assert(not grip.s.OnUpdate)
+print("Griff: Skalierung, fester Ausgangspunkt, Grenzen und Abbruch: OK")
+
 print("Login, Minimap, Lernstatus, Karten-ID-Fallback, Skalierung und Vorschau: OK")
