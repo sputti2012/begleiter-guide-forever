@@ -106,7 +106,7 @@ function M.plan(ctx)
     local learned=(manual[key] or 0)>=best
     local petConfirmed=(known[key] or 0)>=best
     out[#out+1]={id=key,rank=best,min=a.levels[best],ability=a,source=source and source.b,future=future,
-      trainer=a.trainer and M.trainer(ctx.zone) or nil, learned=learned,petConfirmed=petConfirmed}
+      trainer=a.trainer and M.trainer(ctx.zone) or nil, learned=learned,petConfirmed=petConfirmed,petRank=known[key]}
    end
   end
  end

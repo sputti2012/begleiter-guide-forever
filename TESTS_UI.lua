@@ -9,6 +9,8 @@ function widget:SetPoint(...) self.point={...} end
 function widget:GetParent() return self.parent end
 function widget:SetParent(parent) self.parent=parent end
 function widget:GetScript(e) return self.s[e] end
+function widget:SetAllPoints() end
+function widget:SetTexture(texture) self.texture=texture end
 function widget:SetNormalTexture(texture) self.texture=texture end
 function widget:SetHighlightTexture() end
 function widget:RegisterForClicks() end
@@ -143,12 +145,22 @@ class,level,pet="HUNTER",22,true
 function UnitLevel(w) return w=="pet" and 21 or level end
 function UnitCreatureFamily() return "Katze" end
 function GetRealZoneText() return "Sturmwind" end
+local canvas=new("Frame",UIParent);canvas:SetSize(1000,600)
+function hooksecurefunc(obj,k,fn)
+ local old=obj[k]
+ obj[k]=function(...) old(...);fn(...) end
+end
+function WorldMapFrame.GetCanvas() return canvas end
+function WorldMapFrame.GetMapID() return mapID end
+function WorldMapFrame.OnMapChanged() end
+function WorldMapFrame:SetMapID(id) mapID=id;self:OnMapChanged() end
 function C_Map.GetBestMapForUnit() return 1453 end
 function C_Map.GetMapInfo(id)
- local maps={[1453]={name="Sturmwind",parentMapID=1415},[1436]={name="Westfall",parentMapID=1415}}
+ local maps={[1453]={name="Sturmwind",parentMapID=1415},[1436]={name="Westfall",parentMapID=1415},[1432]={name="Loch Modan",parentMapID=1415}}
  return maps[id]
 end
-function OpenWorldMap(id) opened=true;mapID=id end
+local skipNextMap=false
+function OpenWorldMap(id) opened=true;if not skipNextMap then WorldMapFrame:SetMapID(id) end end
 C_SpellBook.GetSpellBookItemInfo=function() return {name="Knurren",subName="",spellID=14917} end
 f=load({})
 click(find("Button","BG",UIParent));panel=find("Frame",nil,UIParent)
@@ -160,6 +172,17 @@ click(find("Button","Für dich",panel))
 opened,mapID=nil,nil
 click(find("Button","Fundgebiet zeigen",panel))
 assert(opened and mapID==1436, "Westfall mit 1436 muss sich direkt öffnen")
+local pin=find("Frame",nil,canvas)
+assert(pin.isGuideMapMarker and pin.point[4]==320 and math.abs(pin.point[5]+486)<1e-8)
+assert(pin.caption.text=="Südwestküste")
+canvas:SetSize(500,400);canvas.s.OnSizeChanged(canvas)
+assert(pin.point[4]==160 and math.abs(pin.point[5]+324)<1e-8)
+WorldMapFrame:SetMapID(1453);assert(not pin.shown)
+WorldMapFrame:SetMapID(1436);assert(pin.shown)
+click(find("Button","Für dich",panel));skipNextMap=true
+click(find("Button","Trainer finden",panel));skipNextMap=false
+assert(mapID==1453 and pin.shown and pin.caption.text=="Karrina Mekenda")
+assert(math.abs(pin.point[4]-337)<1e-8 and math.abs(pin.point[5]+147.2)<1e-8)
 click(find("Button","Für dich",panel))
 click(find("Button","Gelernt markieren",panel))
 assert(BegleiterGuideDB.manual.claw==3,"Kralle muss auf der Übersicht manuell markierbar sein")
@@ -171,6 +194,27 @@ C_SpellBook.GetSpellBookItemInfo=function() return {name="Kralle",subName="",spe
 assert(f.events.SPELL_TEXT_UPDATE)
 f.s.OnEvent(f,"SPELL_TEXT_UPDATE")
 assert(find("FontString","Ab Tierstufe 16 · Lerntier · Im Tierzauberbuch bestätigt",panel))
+
+-- Check exact Bite rank with no rank string and no slot ID.
+C_SpellBook.GetSpellBookItemInfo=function() return {name="Beißen",subName=""} end
+C_SpellBook.GetSpellBookItemType=function() return 1,42,17256 end
+f.s.OnEvent(f,"SPELLS_CHANGED")
+assert(find("FontString","Ab Tierstufe 16 · Lerntier · Im Tierzauberbuch bestätigt",panel))
+C_SpellBook.GetSpellBookItemType=nil
+C_SpellBook.IsSpellInSpellBook=function(id,bank,overrides)
+ assert(bank==1 and overrides==false);return id==17256
+end
+f.s.OnEvent(f,"SPELLS_CHANGED")
+assert(find("FontString","Ab Tierstufe 16 · Lerntier · Im Tierzauberbuch bestätigt",panel))
+C_SpellBook.IsSpellInSpellBook=nil
+local locations={}
+for _,w in ipairs(frames) do if w.text=="Karte" and w.shown and w.parent==panel then locations[#locations+1]=w end end
+assert(#locations==5)
+-- Read no ability as confirmed when client supplies no data.
+C_SpellBook.GetSpellBookItemInfo=function() return nil end
+BegleiterGuideDB.manual.claw=nil;f.s.OnEvent(f,"SPELLS_CHANGED")
+assert(find("FontString","Ab Tierstufe 16 · Lerntier · Tierzauberbuch nicht auslesbar",panel))
+print("Weltkartenmarker: Zonenwechsel, falsche Ausgangskarte, Canvas-Größe; Beißen-ID und fehlende Daten: OK")
 
 -- A different client map layout: search public map children, then open a regular map on failure.
 function C_Map.GetMapInfo(id)

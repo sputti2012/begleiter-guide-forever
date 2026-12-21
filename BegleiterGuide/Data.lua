@@ -34,7 +34,7 @@ D.unlockDwarf={name="Grif Wildheart",zone=27,where="Kharanos · Jägerquest ab S
 D.trainer = {
  {name="Peria Lamenur",zone=27,where="Kharanos · 46,6 / 54,0"},
  {name="Belia Thundergranite",zone=87,where="Halle der Waffen · 70,8 / 85,6"},
- {name="Karrina Mekenda",zone=84,where="Zwergendistrikt · 67,4 / 36,7"},
+ {name="Karrina Mekenda",zone=84,where="Zwergendistrikt · 67,4 / 36,8", x=.674, y=.368},
 }
 D.family = {
  bear={"Bär","Bear"}, cat={"Katze","Cat"}, boar={"Eber","Boar"}, wolf={"Wolf","Wolf"},
@@ -55,6 +55,7 @@ for k,ids in pairs({claw={16827,16828,16829,16830,16831,16832,3010,3009},
                     growl={2649,14916,14917,14918,14919,14920,14921}}) do
  for rank,id in ipairs(ids) do D.petSpellIDs[id]={k,rank} end
 end
+D.petSpellIDs[17256]={"bite",3} -- Forever: Beißen Rang 3
 -- name, family, creature level range, zone, skills, availability. English fallback for unverified German names.
 local function beast(name,family,lo,hi,zone,teaches,flag)
  return {name=name,family=family,lo=lo,hi=hi,zone=zone,teaches=teaches or {},flag=flag}
@@ -106,4 +107,11 @@ D.beasts = {
  beast("Diseased Grizzly","bear",55,56,22,{claw=7}),
  beast("Ghostfang Alpha","wolf",56,57,198,{bite=8}),
  beast("Elder Shardtooth","bear",57,58,83,{claw=8}),
+}
+
+-- Read as search areas, not exact or currently occupied spawns.
+D.searchAreas={
+ ["Küstenkriecher"]={[52]={.32,.81,"Südwestküste"}},
+ ["Wood Lurker"]={[48]={.758,.38,"Östliches Seeufer"}},
+ ["Green Recluse"]={[47]={.68,.23,"Nordöstlicher Dämmerwald"}},
 }

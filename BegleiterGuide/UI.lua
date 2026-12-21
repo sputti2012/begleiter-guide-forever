@@ -19,12 +19,13 @@ end
 local function petRanks()
  local out={}
  local bank=Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Pet
- if not (bank and C_SpellBook) then return out end
+ if not (bank and C_SpellBook) then return out,false end
  local n=read("number",C_SpellBook.HasPetSpells)
- if not n then return out end
- for i=1,math.min(100,n) do
+ local sawItem=false
+ for i=1,math.min(100,n or 0) do
   local info=read("table",C_SpellBook.GetSpellBookItemInfo,i,bank)
   if info then
+   sawItem=true
    local name=readable(info.name,"string") and info.name or nil
    local sub=readable(info.subName,"string") and info.subName or nil
    local id=readable(info.spellID,"number") and info.spellID or nil
@@ -35,6 +36,10 @@ local function petRanks()
      if not sub and readable(bookSub,"string") then sub=bookSub end
     end
    end
+   if not id and C_SpellBook.GetSpellBookItemType then
+    local ok,_,_,bookSpell=pcall(C_SpellBook.GetSpellBookItemType,i,bank)
+    if ok and readable(bookSpell,"number") then id=bookSpell end
+   end
    if id and C_Spell then
     sub=sub or read("string",C_Spell.GetSpellSubtext,id)
     name=name or read("string",C_Spell.GetSpellName,id)
@@ -43,7 +48,15 @@ local function petRanks()
    if key then out[key]=math.max(out[key] or 0,rank) end
   end
  end
- return out
+ -- Ask for exact, documented pet-book entries as a second check when
+ -- the client omits ranks and IDs from the slot metadata.
+ for spell,entry in pairs(D.petSpellIDs) do
+  local key,rank=entry[1],entry[2]
+  if rank>(out[key] or 0) and read("boolean",C_SpellBook.IsSpellInSpellBook,spell,bank,false) then
+   out[key]=rank;sawItem=true
+  end
+ end
+ return out,sawItem
 end
 local function player()
  if preview then return M.demo() end
@@ -55,12 +68,14 @@ local function player()
   local ok,_,code=pcall(UnitRace,"player")
   if ok and readable(code,"string") then race=code end
  end
+ local ranks,bookReadable={},false
+ if pet then ranks,bookReadable=petRanks() end
  return {level=read("number",UnitLevel,"player"),faction=read("string",UnitFactionGroup,"player"),race=race,
   zone=M.zone(zone,read("string",GetRealZoneText) or read("string",GetZoneText)),activeMap=zone,
   pet=pet and read("string",UnitName,"pet") or nil,
   petLevel=(petLevel and petLevel>=1) and petLevel or nil,
   family=pet and M.family(read("string",UnitCreatureFamily,"pet")) or nil,
-  petRanks=pet and petRanks() or {},manual=db.manual}
+  petRanks=ranks,petBookReadable=bookReadable,manual=db.manual}
 end
 local function place()
  if not anchor or dragging then return end
@@ -146,6 +161,79 @@ local function show(asPreview)
  if panel.Raise then panel:Raise() end
 end
 local function zoneName(id) return D.zone[id] and D.zone[id][1] or "Gebiet unbekannt" end
+local marker,markTarget,hookedMap,hookedCanvas
+local function updateMarker()
+ local m=WorldMapFrame
+ local t=markTarget
+ if not (t and m and read("number",m.GetMapID,m)==t.id) then
+  if marker then marker:Hide() end
+  return false
+ end
+ local c=read("table",m.GetCanvas,m)
+ local w=c and read("number",c.GetWidth,c)
+ local h=c and read("number",c.GetHeight,c)
+ if not (w and h and w>0 and h>0) then
+  if marker then marker:Hide() end
+  return false
+ end
+ if not marker then
+  marker=CreateFrame("Frame",nil,c)
+  marker.isGuideMapMarker=true
+  marker:SetSize(30,30);marker:EnableMouse(false)
+  local bg=marker:CreateTexture(nil,"BACKGROUND");bg:SetAllPoints()
+  bg:SetColorTexture(.12,.08,.04,.96)
+  local icon=marker:CreateTexture(nil,"ARTWORK")
+  icon:SetPoint("TOPLEFT",3,-3);icon:SetPoint("BOTTOMRIGHT",-3,3)
+  marker.icon=icon
+  local caption=marker:CreateFontString(nil,"OVERLAY","GameFontNormal")
+  caption:SetPoint("BOTTOM",marker,"TOP",0,3)
+  caption:SetTextColor(1,.82,.39)
+  marker.caption=caption
+ else marker:SetParent(c) end
+ marker:SetFrameLevel(c:GetFrameLevel()+100)
+ marker:ClearAllPoints()
+ marker:SetPoint("CENTER",c,"TOPLEFT",w*t.x,-h*t.y)
+ marker.icon:SetTexture(t.area and "Interface/Icons/Ability_Hunter_BeastTaming" or "Interface/Icons/INV_Misc_Book_09")
+ marker.caption:SetText(t.label)
+ if hookedMap~=m then
+  if hooksecurefunc and m.OnMapChanged then hooksecurefunc(m,"OnMapChanged",updateMarker) end
+  if m.HookScript then m:HookScript("OnShow",updateMarker) end
+  hookedMap=m
+ end
+ if hookedCanvas~=c and c.HookScript then
+  c:HookScript("OnSizeChanged",updateMarker);hookedCanvas=c
+ end
+ marker:Show()
+ return true
+end
+local function showMapResult(row,id,opened)
+ local area=D.searchAreas[row.name] and D.searchAreas[row.name][row.zone]
+ local x,y,label
+ if area then x,y,label=area[1],area[2],area[3]
+ elseif row.x and row.y then x,y,label=row.x,row.y,row.name end
+ markTarget=opened and id and x and y and {id=id,x=x,y=y,label=label,area=area~=nil} or nil
+ local function report()
+  local marked=updateMarker()
+  if not opened then
+   foot:SetText("Karte nicht verfügbar. Fundgebiet: "..zoneName(row.zone)..".")
+  elseif not id then
+   foot:SetText("Karte geöffnet. Fundgebiet: "..zoneName(row.zone).." (keine direkte Zuordnung).")
+  elseif marked then
+   foot:SetText(("%s: %s · %s"):format(area and "Suchgebiet" or "Kartenmarker",label,(("%.1f / %.1f"):format(100*x,100*y):gsub("%.",","))))
+  elseif markTarget then
+   foot:SetText(label.." · "..(("%.1f / %.1f"):format(100*x,100*y):gsub("%.",",")))
+  else
+   foot:SetText("Gebiet: "..zoneName(row.zone).." · keine verifizierte Position hinterlegt.")
+  end
+ end
+ report()
+ local t=markTarget
+ if t and C_Timer and C_Timer.After then
+  C_Timer.After(.2,function() if markTarget==t then
+   if panel:IsShown() and tab=="Fundorte" then report() else updateMarker() end
+  end end)
+ end
+end
 local function zoneMap(row)
  if not row or preview then return end
  if read("boolean",InCombatLockdown) then
@@ -201,11 +289,12 @@ local function zoneMap(row)
   opened=pcall(ShowUIPanel,WorldMapFrame)
   if opened and id and WorldMapFrame.SetMapID then opened=pcall(WorldMapFrame.SetMapID,WorldMapFrame,id) end
  end
- if opened and not id then
-  foot:SetText("Karte geöffnet. Fundgebiet: "..zoneName(row.zone).." (keine direkte Zuordnung).")
- elseif not opened then
-  foot:SetText("Karte nicht verfügbar. Fundgebiet: "..zoneName(row.zone)..".")
+ -- Some map layouts keep the previous zone when the map is already open.
+ local m=WorldMapFrame
+ if opened and id and m and m.GetMapID and m.SetMapID and read("number",m.GetMapID,m)~=id then
+  pcall(m.SetMapID,m,id)
  end
+ showMapResult(row,id,opened)
 end
 local summary,tag,hero,sub
 local cards,rows={},{}
@@ -222,7 +311,10 @@ end
 local function status(p)
  if p.petConfirmed then return "Im Tierzauberbuch bestätigt" end
  if p.learned then return "Von dir als gelernt markiert" end
- return "Lernstatus nicht erkannt"
+ if p.petRank then return "Aktives Tier: Rang "..p.petRank.." vorhanden" end
+ if not ctx.pet then return "Kein aktives Tier" end
+ if ctx.petBookReadable then return "Rang nicht im Tierbuch bestätigt" end
+ return "Tierzauberbuch nicht auslesbar"
 end
 local function focusSource(row,isTrainer)
  if not row then return end
@@ -278,6 +370,9 @@ local function rowText(i,title,detail,p)
  row.mark:SetShown(marked and true or false)
  row.mark:SetEnabled(not preview)
  row.mark.skill=p
+ row.loc:SetShown(p~=nil and (p.trainer or p.source)~=nil)
+ row.loc:SetEnabled(not preview)
+ row.loc.skill=p
  if marked then row.mark:SetText(p.learned and "Zurücksetzen" or "Als gelernt markieren") end
 end
 refresh=function()
@@ -329,7 +424,7 @@ refresh=function()
   for i,p in ipairs(plan) do
    rowText(i,abilityName(p),("Ab Tierstufe %d · %s · %s"):format(p.min,p.ability.trainer and "Trainer" or "Lerntier",status(p)),p)
   end
-  foot:SetText("„Als gelernt markieren“ ist eine private Notiz, kein Training im Spiel.")
+  foot:SetText("Tierbuch = aktives Tier. „Als gelernt markieren“ speichert nur deine Notiz.")
  else
   if focus then
    local r=focus.row
@@ -390,8 +485,12 @@ local function build()
  cards[1]=makeCard(22,403,"wild");cards[2]=makeCard(437,331,"trainer")
  for i=1,5 do
   local y=217+(i-1)*45
-  local r={title=left("",31,y,539,12,true),detail=left("",31,y+20,539,10)}
+  local r={title=left("",31,y,450,12,true),detail=left("",31,y+20,450,10)}
   r.mark=button(panel,"Als gelernt markieren",581,y+5,186,function(b) toggleLearned(b.skill) end)
+  r.loc=button(panel,"Karte",493,y+5,78,function(b)
+   local p=b.skill
+   if p then focusSource(p.trainer or p.source,p.trainer~=nil) end
+  end)
   rows[i]=r
  end
  destination=button(panel,"Gebietskarte öffnen",22,411,182,function(b) zoneMap(b.row) end)
@@ -401,7 +500,7 @@ local function build()
   apply(left,top)
  end,function() if syncSizeLabels then syncSizeLabels() end end)
  panel:SetScript("OnShow",function() apply();refresh() end)
- panel:SetScript("OnHide",function() stopCornerResize();stopMove();preview=false;tab="Für dich";focus=nil end)
+ panel:SetScript("OnHide",function() markTarget=nil;updateMarker();stopCornerResize();stopMove();preview=false;tab="Für dich";focus=nil end)
  panel:Hide();apply()
 end
 local function options()
