@@ -49,15 +49,15 @@ local function createBrokerLauncher(name, title, icon, db, defaultAngle, toggle)
     end
 end
 
-function A.createMinimapLauncher(name, label, title, icon, db, defaultAngle, toggle)
-    local brokerButton, brokerVisibility = createBrokerLauncher(name, title, icon, db, defaultAngle, toggle)
-    if brokerButton then return brokerButton, brokerVisibility end
+local function createStandaloneLauncher(name, label, title, icon, db, defaultAngle, toggle)
     local map=Minimap
-    if not map then return end
-    local button=CreateFrame("Button",name,map)
+    local parent=UIParent -- Outside the scan roots: Minimap, MinimapBackdrop, MinimapCluster.
+    local button=CreateFrame("Button",name,parent)
     button.launcherLabel=label
     button:SetSize(28,28)
-    button:SetFrameLevel(map:GetFrameLevel()+5)
+    button:SetFrameStrata("HIGH")
+    button:SetFrameLevel(parent:GetFrameLevel()+5)
+    button:SetClampedToScreen(true)
     button:SetNormalTexture(icon)
     button:SetHighlightTexture("Interface/Buttons/ButtonHilight-Square","ADD")
     button:RegisterForClicks("LeftButtonUp")
@@ -68,7 +68,7 @@ function A.createMinimapLauncher(name, label, title, icon, db, defaultAngle, tog
 
     if type(db.minimapAngle)~="number" or db.minimapAngle~=db.minimapAngle
        or math.abs(db.minimapAngle)==math.huge then db.minimapAngle=defaultAngle end
-    local function onMap() return button:GetParent()==map end
+    local function onMap() return button:GetParent()==parent end
     local function place()
         if not onMap() then return end -- A collector owns the placement after reparenting.
         local angle=db.minimapAngle%TAU
@@ -77,8 +77,9 @@ function A.createMinimapLauncher(name, label, title, icon, db, defaultAngle, tog
         local edge=square and math.max(math.abs(x),math.abs(y)) or 1
         local rx,ry=(map:GetWidth() or 0)/2+4,(map:GetHeight() or 0)/2+4
         if rx<=4 or ry<=4 then return end
+        local scale=map:GetEffectiveScale()/button:GetEffectiveScale()
         button:ClearAllPoints()
-        button:SetPoint("CENTER",map,"CENTER",x*rx/edge,y*ry/edge)
+        button:SetPoint("CENTER",map,"CENTER",x*rx*scale/edge,y*ry*scale/edge)
     end
     local function followCursor()
         if not onMap() then button:SetScript("OnUpdate",nil);return end
@@ -115,9 +116,35 @@ function A.createMinimapLauncher(name, label, title, icon, db, defaultAngle, tog
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave",function() if GameTooltip then GameTooltip:Hide() end end)
-    -- Reapply the radius when a minimap replacement changes dimensions.
+    local wanted=false
+    local function syncVisibility()
+        local mapVisible=not map.IsVisible or map:IsVisible()
+        button:SetShown(wanted and mapVisible)
+        if wanted and mapVisible then place() end
+    end
     map:HookScript("OnSizeChanged",place)
-    place()
-    button:SetShown(db.minimap)
-    return button, function(shown) button:SetShown(shown) end
+    map:HookScript("OnShow",syncVisibility)
+    map:HookScript("OnHide",function() button:Hide() end)
+    button:Hide()
+    return button,function(shown) wanted=shown;syncVisibility() end
+end
+
+function A.createMinimapLauncher(name, label, title, icon, db, defaultAngle, toggle)
+    if not Minimap or not UIParent then return end
+    local standalone, standaloneVisibility = createStandaloneLauncher(name, label, title, icon, db, defaultAngle, toggle)
+    local brokerVisibility, tried
+    local function update()
+        local wanted = db.minimap == true
+        local useCollector = db.minimapCollector == true
+        if useCollector and not tried then
+            tried=true
+            local _, visibility = createBrokerLauncher(name, title, icon, db, defaultAngle, toggle)
+            brokerVisibility=visibility
+        end
+        local useBroker = useCollector and brokerVisibility ~= nil
+        if brokerVisibility then brokerVisibility(wanted and useBroker) end
+        standaloneVisibility(wanted and not useBroker)
+    end
+    update()
+    return standalone,update
 end

@@ -88,7 +88,7 @@ end
 local function click(b) assert(b and b.enabled and b.shown,debug.traceback(b and tostring(b.text) or "missing button"));b.s.OnClick(b) end
 local f=load({manual={fake=1,claw=99}})
 assert(f.events.UNIT_LEVEL and not BegleiterGuideDB.manual.fake and not BegleiterGuideDB.manual.claw)
-local mini=find("Button","BG",Minimap);assert(mini)
+local mini=find("Button","BG",UIParent);assert(mini)
 click(mini)
 local panel=find("Frame",nil,UIParent);assert(panel and panel.template=="BackdropTemplate")
 assert(find("FontString","Knut · Stufe 10",panel))
@@ -119,18 +119,18 @@ grip.s.OnDragStop()
 assert(math.abs(BegleiterGuideDB.x-1200/1920)<1e-8)
 local saved=BegleiterGuideDB;saved.locked=true;saved.minimap=false
 load(saved)
-assert(not find("Button","BG",Minimap))
+assert(not find("Button","BG",UIParent))
 click(find("Button","Guide öffnen",opts))
 panel=find("Frame",nil,UIParent);assert(not panel.movable)
 assert(math.abs(panel.point[2].point[4]-1200)<1e-8)
 class="WARRIOR"
 load({})
-assert(not find("Button","BG",Minimap) and not find("Button","Guide öffnen",opts).enabled)
+assert(not find("Button","BG",UIParent) and not find("Button","Guide öffnen",opts).enabled)
 click(find("Button","Vorschau testen",opts))
 assert(find("FontString","Bär · Stufe 10"))
 class,level,pet="HUNTER",9,false
 f=load({})
-click(find("Button","BG",Minimap))
+click(find("Button","BG",UIParent))
 panel=find("Frame",nil,UIParent)
 assert(find("FontString","Dein erstes Tier kannst du ab Stufe 10 zähmen.",panel))
 assert(find("FontString","Grif Wildheart · Kharanos, Dun Morogh",panel))
@@ -151,7 +151,7 @@ end
 function OpenWorldMap(id) opened=true;mapID=id end
 C_SpellBook.GetSpellBookItemInfo=function() return {name="Knurren",subName="",spellID=14917} end
 f=load({})
-click(find("Button","BG",Minimap));panel=find("Frame",nil,UIParent)
+click(find("Button","BG",UIParent));panel=find("Frame",nil,UIParent)
 assert(find("FontString","Kralle · Rang 3",panel))
 assert(find("FontString","Küstenkriecher · Stufe 17–18",panel))
 click(find("Button","Tierfähigkeiten",panel))
@@ -231,12 +231,12 @@ frame:Hide()
 assert(not grip.s.OnUpdate)
 print("Griff: Skalierung, fester Ausgangspunkt, Grenzen und Abbruch: OK")
 
--- OneForAll uses a named, square, clickable button under Minimap.
+-- The independent launcher is anchored to Minimap, but parented outside the collector's scan roots.
 class="HUNTER";level=22;pet=true;load({})
 local stored=BegleiterGuideDB
 
 Minimap.x,Minimap.y=100,100
-local btn=find("Button","BG",Minimap)
+local btn=find("Button","BG",UIParent)
 assert(btn and btn.name=="BegleiterGuideLauncher" and btn.width==28 and btn.height==28 and btn.texture)
 assert(not btn.name:match("^Minimap") and not btn.name:match("^OneForAll"))
 local guide
@@ -260,7 +260,7 @@ btn.s.OnMouseDown(btn);btn.s.OnClick(btn)
 assert(guide.shown)
 btn.s.OnMouseDown(btn);btn.s.OnClick(btn)
 load(stored)
-btn=find("Button","BG",Minimap)
+btn=find("Button","BG",UIParent)
 assert(math.abs(btn.point[4]-84)<1e-8 and math.abs(btn.point[5]-84)<1e-8)
 -- Simulate the collector moving the actual button into its bar.
 local bar=new("Frame",UIParent)
@@ -295,12 +295,12 @@ LibStub={GetLibrary=function(_, name, silent)
  if name=="LibDataBroker-1.1" then return {NewDataObject=function(_, _, data) return data end} end
 end}
 class="WARRIOR";load({});assert(not registered)
-class="HUNTER";load({minimapAngle=math.pi/2,minimap=false})
+class="HUNTER";load({minimapAngle=math.pi/2,minimapCollector=true, minimap=false})
 assert(registered.name=="LibDBIcon10_BegleiterGuideLauncher" and not registered.shown)
 assert(state.hide and math.abs(state.minimapPos-90)<1e-8)
 local check, guide
 for _,w in ipairs(frames) do
- assert(w.name~="BegleiterGuideLauncher")
+ if w.name=="BegleiterGuideLauncher" then assert(not w.shown) end
  if w.kind=="CheckButton" and w.point[3]==-127 then check=w end
  if w.parent==UIParent and w.template=="BackdropTemplate" then guide=w end
 end
@@ -323,7 +323,29 @@ assert(strata=="MEDIUM" and level==10)
 registered.s.OnClick(registered,"RightButton");assert(not guide.shown)
 registered.s.OnClick(registered,"LeftButton");assert(guide.shown)
 check:SetChecked(false);click(check);assert(state.hide and not registered.shown)
+local savedRegistration=lib.Register
 lib.Register=function() error("Register unavailable") end
-load({minimap=true});assert(find("Button","BG",Minimap))
-LibStub=nil
+load({minimapCollector=true,minimap=true});assert(find("Button","BG",UIParent))
+lib.Register=savedRegistration
 print("LibDBIcon: nur Jäger, Registrierung, Klick, Sammler und eigener Ersatzknopf: OK")
+
+-- With the broker available, the default still creates only an independent visible button.
+registered=nil
+local events=load({minimap=true})
+local separate=find("Button","BG",UIParent)
+assert(separate and separate.shown and separate.point[2]==Minimap and not registered)
+
+local useCollector
+for _,w in ipairs(frames) do
+ if w.kind=="CheckButton" and w.point[3]==-329 then useCollector=w end
+end
+assert(useCollector)
+useCollector:SetChecked(true);click(useCollector)
+assert(registered and registered.shown and not separate.shown)
+local firstBroker=registered
+useCollector:SetChecked(false);click(useCollector)
+assert(not firstBroker.shown and separate.shown)
+useCollector:SetChecked(true);click(useCollector)
+assert(registered==firstBroker and registered.shown and not separate.shown)
+LibStub=nil
+print("Separater Knopf ist Standard; Menüwechsel ohne doppelte Symbole: OK")

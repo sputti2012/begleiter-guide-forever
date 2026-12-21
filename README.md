@@ -1,6 +1,6 @@
 # Begleiter-Guide für WoW Forever
 
-**0.1.6-alpha · Deutsch · Allianz, Stufe 1–60 · Minimap-Anbindung offline geprüft**
+**0.1.7-alpha · Deutsch · Allianz, Stufe 1–60 · Minimap-Anbindung offline geprüft**
 
 Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere passt zum Leveln? Wo lerne ich die nächste Fähigkeit? DaylightUI ist nicht erforderlich.
 
@@ -14,7 +14,7 @@ Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere 
 
 **Fenstergröße:** Ziehe den kleinen Griff unten rechts. Das Fenster skaliert im gleichen Seitenverhältnis und speichert die Größe. Die Schriftgröße änderst du separat im Menü. Der Griff funktioniert auch bei gesperrter Fensterposition.
 
-**Minimap:** Wenn LibDataBroker und LibDBIcon bereits durch ein anderes Addon verfügbar sind, registriert der Begleiter-Guide seinen Knopf dort. Sonst nutzt er seinen eigenen verschiebbaren **BG**-Knopf. Eine zusätzliche Installation ist nicht erforderlich. [OneForAll](https://github.com/BenYtt/wow-forever-addons/blob/main/OneForAll/README.txt) kann ihn bei aktivem Minimap-Sammler in die Leiste hinter der goldenen **1** aufnehmen. Wenn der Knopf direkt an der Minimap steht, kannst du ihn mit gedrückter linker Maustaste am Kartenrand verschieben. Die Position bleibt pro Charakter gespeichert. Im Sammler übernimmt OneForAll die Position.
+**Minimap:** Standardmäßig sitzt der Knopf separat am Kartenrand, wo OneForAll ihn nicht einsammelt. Außerhalb des Kampfs lässt er sich mit gedrückter linker Maustaste am Kartenrand verschieben. Im Addon-Menü kannst du ihn ausblenden oder mit **Minimap-Knopf in OneForAll anzeigen** den Sammler-Modus wählen. Wenn die optionalen Bibliotheken dafür nicht verfügbar sind, bleibt der eigene Knopf sichtbar.
 
 ## Was diese Alpha kann
 

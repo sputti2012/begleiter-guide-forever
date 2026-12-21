@@ -444,6 +444,9 @@ local function options()
   for _,fn in ipairs(lines) do fn() end
  end)
  button(box,"Fenster zentrieren",215,291,173,function() stopMove();db.x,db.y=.5,.5;place() end)
+ toggle("minimapCollector","Minimap-Knopf in OneForAll anzeigen",329,function()
+  if setMinimapVisible then setMinimapVisible() end
+ end)
  category=Settings.RegisterCanvasLayoutCategory(box,"Begleiter-Guide");Settings.RegisterAddOnCategory(category)
 end
 local f=CreateFrame("Frame")
