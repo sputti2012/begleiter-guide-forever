@@ -161,15 +161,25 @@ local function show(asPreview)
  if panel.Raise then panel:Raise() end
 end
 local function zoneName(id) return D.zone[id] and D.zone[id][1] or "Gebiet unbekannt" end
-local marker,markTarget,hookedMap,hookedCanvas
+local marker,markTarget,hookedMap,hookedCanvas,hookedOpenMap
+local callbackOwner={}
+local function pair(fn,...)
+ if not fn then return end
+ local ok,x,y=pcall(fn,...)
+ if ok and readable(x,"number") and readable(y,"number") and
+    x==x and y==y and math.abs(x)<10000 and math.abs(y)<10000 then return x,y end
+end
 local function updateMarker()
- local m=WorldMapFrame
- local t=markTarget
- if not (t and m and read("number",m.GetMapID,m)==t.id) then
-  if marker then marker:Hide() end
-  return false
+ local m,t,om=WorldMapFrame,markTarget,OpenMapAPI
+ local active=t and m and read("number",m.GetMapID,m)
+ local stitched=om and read("boolean",om.IsStitched)
+ local x,y
+ if active and active==t.id then x,y=t.x,t.y
+ elseif active and stitched then
+  local u,v=pair(om.WorldFromMap,t.id,t.x,t.y)
+  if u then x,y=pair(om.MapFromWorld,active,u,v) end
  end
- local c=read("table",m.GetCanvas,m)
+ local c=x and read("table",m.GetCanvas,m)
  local w=c and read("number",c.GetWidth,c)
  local h=c and read("number",c.GetHeight,c)
  if not (w and h and w>0 and h>0) then
@@ -189,29 +199,45 @@ local function updateMarker()
   caption:SetPoint("BOTTOM",marker,"TOP",0,3)
   caption:SetTextColor(1,.82,.39)
   marker.caption=caption
- else marker:SetParent(c) end
- marker:SetFrameLevel(c:GetFrameLevel()+100)
+ elseif marker:GetParent()~=c then marker:SetParent(c) end
+ local artTop=stitched and read("number",om.ArtTopLevel) or 0
+ marker:SetFrameLevel(math.max(c:GetFrameLevel()+100,artTop+4))
  marker:ClearAllPoints()
- marker:SetPoint("CENTER",c,"TOPLEFT",w*t.x,-h*t.y)
+ marker:SetPoint("CENTER",c,"TOPLEFT",w*x,-h*y)
  marker.icon:SetTexture(t.area and "Interface/Icons/Ability_Hunter_BeastTaming" or "Interface/Icons/INV_Misc_Book_09")
  marker.caption:SetText(t.label)
- if hookedMap~=m then
+ marker:Show()
+ return true
+end
+local function watchMap()
+ local m,om=WorldMapFrame,OpenMapAPI
+ if m and hookedMap~=m then
   if hooksecurefunc and m.OnMapChanged then hooksecurefunc(m,"OnMapChanged",updateMarker) end
   if m.HookScript then m:HookScript("OnShow",updateMarker) end
   hookedMap=m
  end
- if hookedCanvas~=c and c.HookScript then
+ local c=m and read("table",m.GetCanvas,m)
+ if c and hookedCanvas~=c and c.HookScript then
   c:HookScript("OnSizeChanged",updateMarker);hookedCanvas=c
  end
- marker:Show()
- return true
+ if om and hookedOpenMap~=om and om.RegisterCallback then
+  for _,event in ipairs({"OpenMap_ViewChanged","OpenMap_StitchedChanged","OpenMap_Showing"}) do
+   pcall(om.RegisterCallback,callbackOwner,event,updateMarker)
+  end
+  hookedOpenMap=om
+ end
 end
 local function showMapResult(row,id,opened)
- local area=D.searchAreas[row.name] and D.searchAreas[row.name][row.zone]
- local x,y,label
- if area then x,y,label=area[1],area[2],area[3]
- elseif row.x and row.y then x,y,label=row.x,row.y,row.name end
- markTarget=opened and id and x and y and {id=id,x=x,y=y,label=label,area=area~=nil} or nil
+ local x,y,label,area=M.mapLocation(row)
+ markTarget=opened and id and x and {id=id,x=x,y=y,label=label,area=area} or nil
+ if markTarget then
+  watchMap()
+  local om=OpenMapAPI
+  if om and read("boolean",om.IsStitched) then
+   local u,v=pair(om.WorldFromMap,id,x,y)
+   if u and om.ShowWorld then pcall(om.ShowWorld,u,v) end
+  end
+ end
  local function report()
   local marked=updateMarker()
   if not opened then
@@ -221,7 +247,7 @@ local function showMapResult(row,id,opened)
   elseif marked then
    foot:SetText(("%s: %s · %s"):format(area and "Suchgebiet" or "Kartenmarker",label,(("%.1f / %.1f"):format(100*x,100*y):gsub("%.",","))))
   elseif markTarget then
-   foot:SetText(label.." · "..(("%.1f / %.1f"):format(100*x,100*y):gsub("%.",",")))
+   foot:SetText("Position: "..label.." · "..(("%.1f / %.1f"):format(100*x,100*y):gsub("%.",",")).." · kein Marker auf dieser Karte")
   else
    foot:SetText("Gebiet: "..zoneName(row.zone).." · keine verifizierte Position hinterlegt.")
   end
@@ -230,6 +256,7 @@ local function showMapResult(row,id,opened)
  local t=markTarget
  if t and C_Timer and C_Timer.After then
   C_Timer.After(.2,function() if markTarget==t then
+   watchMap()
    if panel:IsShown() and tab=="Fundorte" then report() else updateMarker() end
   end end)
  end
@@ -242,16 +269,26 @@ local function zoneMap(row)
  end
  local z=D.zone[row.zone]
  if not z then return end
- local function matches(map)
-  return readable(map,"table") and readable(map.name,"string") and (map.name==z[1] or map.name==z[2])
+ local canonical=D.mapAliases[row.zone]
+ local function mapInfo(id)
+  if id and id>0 then return read("table",C_Map and C_Map.GetMapInfo,id) end
  end
- local function valid(id)
-  return id and id>0 and matches(read("table",C_Map and C_Map.GetMapInfo,id))
+ local function matches(map)
+  return readable(map,"table") and readable(map.name,"string") and M.zone(nil,map.name)==row.zone
  end
  local id
- if ctx.zone==row.zone and valid(ctx.activeMap) then id=ctx.activeMap
- elseif valid(row.zone) then id=row.zone
- elseif valid(D.mapAliases[row.zone]) then id=D.mapAliases[row.zone] end
+ local known=mapInfo(canonical)
+ if canonical and known and (not readable(known.name,"string") or not M.zone(nil,known.name) or matches(known)) then
+  id=canonical
+ elseif canonical and not known then
+  local om=OpenMapAPI
+  if om and pair(om.WorldFromMap,canonical,.5,.5) then id=canonical end
+ end
+ if not id and matches(mapInfo(ctx.activeMap)) then id=ctx.activeMap end
+ local shown=WorldMapFrame and read("number",WorldMapFrame.GetMapID,WorldMapFrame)
+ if not id and matches(mapInfo(shown)) then id=shown end
+ -- Other client layouts occasionally expose the same zone under a different ID.
+ if not id and matches(mapInfo(row.zone)) then id=row.zone end
 
  if not id and C_Map and C_Map.GetMapChildrenInfo then
   -- Follow the live client's map hierarchy for zones with different IDs.
@@ -291,7 +328,8 @@ local function zoneMap(row)
  end
  -- Some map layouts keep the previous zone when the map is already open.
  local m=WorldMapFrame
- if opened and id and m and m.GetMapID and m.SetMapID and read("number",m.GetMapID,m)~=id then
+ if opened and id and m and m.GetMapID and m.SetMapID and read("number",m.GetMapID,m)~=id and
+    not (OpenMapAPI and read("boolean",OpenMapAPI.IsStitched)) then
   pcall(m.SetMapID,m,id)
  end
  showMapResult(row,id,opened)
@@ -441,7 +479,7 @@ refresh=function()
    local t=M.trainer(ctx.zone)
    rowText(3,"Tiertrainer",describe(t,true).." · "..t.where);destination:SetShown(true);destination:SetEnabled(not preview);destination.row=t
   end
-  foot:SetText(preview and "Vorschaudaten · Kartenaktion ist im Beispiel deaktiviert." or "Die Gebietskarte zeigt keine exakten Spawnpunkte.")
+  foot:SetText(preview and "Vorschaudaten · Kartenaktion ist im Beispiel deaktiviert." or "Die Karte zeigt hinterlegte Positionen oder nur das Gebiet, keine Live-Spawnpunkte.")
  end
 end
 

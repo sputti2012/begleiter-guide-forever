@@ -108,7 +108,7 @@ assert(not mapID and not opened and next(BegleiterGuideDB.manual)==nil)
 click(mini);assert(not panel.shown)
 click(mini);assert(find("FontString","Knut · Stufe 10",panel))
 click(find("Button","Trainer finden",panel));click(find("Button","Gebietskarte öffnen",panel))
-assert(opened and mapID==84)
+assert(opened and mapID==1453)
 local plus={}
 for _,b in ipairs(frames) do if b.parent==opts and b.text=="+" then plus[#plus+1]=b end end
 click(plus[1]);assert(panel.scale==1.05 and BegleiterGuideDB.window==105)
@@ -183,6 +183,39 @@ click(find("Button","Für dich",panel));skipNextMap=true
 click(find("Button","Trainer finden",panel));skipNextMap=false
 assert(mapID==1453 and pin.shown and pin.caption.text=="Karrina Mekenda")
 assert(math.abs(pin.point[4]-337)<1e-8 and math.abs(pin.point[5]+147.2)<1e-8)
+-- OpenMap composes Stormwind over an Elwynn host map; structured city info may
+-- not be readable at all. The public OpenMap projection must still set a pin.
+local vanillaInfo=C_Map.GetMapInfo
+C_Map.GetMapInfo=function(id)
+ if id==1453 then return nil end
+ return vanillaInfo(id)
+end
+local glided,events,stitched=nil,{},true
+OpenMapAPI={
+ IsStitched=function() return stitched end,
+ WorldFromMap=function(id,x,y)
+  if id==1453 then return .1+x/10,.2+y/10 end
+ end,
+ MapFromWorld=function(id,u,v)
+  if id==1429 then return u*2,v*2 end
+  if id==1415 then return u,v end
+ end,
+ ArtTopLevel=function()return 200 end,
+ ShowWorld=function(u,v) glided={u,v};return true end,
+ RegisterCallback=function(owner,event,callback)
+  assert(type(owner)=="table");events[event]=callback
+ end,
+}
+click(find("Button","Für dich",panel))
+mapID=1429;skipNextMap=true
+click(find("Button","Trainer finden",panel));skipNextMap=false
+assert(mapID==1429 and pin.shown and glided)
+assert(math.abs(glided[1]-.1674)<1e-8 and math.abs(glided[2]-.2368)<1e-8)
+assert(math.abs(pin.point[4]-167.4)<1e-8 and math.abs(pin.point[5]+189.44)<1e-8)
+mapID=1415;events.OpenMap_ViewChanged();assert(pin.shown and math.abs(pin.point[4]-83.7)<1e-8)
+stitched=false;events.OpenMap_StitchedChanged();assert(not pin.shown)
+OpenMapAPI=nil;C_Map.GetMapInfo=vanillaInfo
+
 click(find("Button","Für dich",panel))
 click(find("Button","Gelernt markieren",panel))
 assert(BegleiterGuideDB.manual.claw==3,"Kralle muss auf der Übersicht manuell markierbar sein")

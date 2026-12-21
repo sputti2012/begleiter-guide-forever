@@ -54,4 +54,41 @@ assert(get(high,"claw").rank==8 and get(high,"claw").source.zone==83)
 assert(get(high,"bite").rank==8 and get(high,"bite").source.lo==56)
 assert(get(high,"armor").rank==10 and get(high,"stamina").rank==10 and get(high,"growl").rank==7)
 high.level=61;assert(M.phase(high)=="unsupported" and #M.plan(high)==0)
+-- Locale and coordinate rules for existing and future sources.
+assert(M.zone(1453,"unbekannt")==84 and M.zone(nil,"Stadt Sturmwind")==84)
+assert(M.zone(1453,"Stormwind")==84 and M.zone(nil,"The Riverglades")==-55)
+for key,id in pairs(D.mapAliases) do assert(D.zone[key] and M.zone(id)==key) end
+for _,row in ipairs(D.trainer) do
+ local x,y,label,isArea=M.mapLocation(row)
+ assert(x and y and label==row.name and not isArea)
+end
+assert(M.mapLocation(D.unlockDwarf)==.458)
+for name,byZone in pairs(D.searchAreas) do
+ for zone,pos in pairs(byZone) do
+  local found
+  for _,row in ipairs(D.beasts) do
+   if row.name==name and row.zone==zone then found=row;break end
+  end
+  local x,y,label,isArea=M.mapLocation(found)
+  assert(x==pos[1] and y==pos[2] and label==pos[3] and isArea)
+ end
+end
+local future={zone=52,name="Neuer Fundort",x=.5,y=.7}
+assert(M.mapLocation(future)==.5)
+future.y=1.1;assert(not M.mapLocation(future))
+future.x=nil;assert(not M.mapLocation(future))
+future.zone=999999;future.x=.5;future.y=.7;assert(not M.mapLocation(future))
+-- Every level, family and supported zone: all suggested rows must be usable by
+-- the same resolver; entries without position are an intentional zone-only.
+for level=1,60 do for family in pairs(D.family) do for zone in pairs(D.zone) do
+ local ctx={faction="Alliance",race="Dwarf",level=level,petLevel=level,family=family,zone=zone}
+ for _,p in ipairs(M.plan(ctx)) do
+  local source=p.source or p.trainer or p.future
+  if source then
+   assert(D.zone[source.zone])
+   local x,y=M.mapLocation(source)
+   assert((not x and not y) or (x>=0 and x<=1 and y>=0 and y<=1))
+  end
+ end
+end end end
 print("Daten, Stufe 1–60, Zähmquest, Ränge, Fundorte und Vorschau: OK")

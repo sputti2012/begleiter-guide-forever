@@ -13,9 +13,32 @@ function M.placement(w,h,fw,fh,x,y)
  local a,b=math.min(w/2,fw/2),math.min(h/2,fh/2)
  return math.max(a,math.min(w-a,w*M.fraction(x))),math.max(b,math.min(h-b,h*M.fraction(y)))
 end
+local function zoneKey(name)
+ return type(name)=="string" and name:lower():gsub("[%s%p]+","") or nil
+end
 function M.zone(id,name)
- if name then for key,z in pairs(D.zone) do if name==z[1] or name==z[2] then return key end end
- elseif D.zone[id] then return id end
+ local q=zoneKey(name)
+ if q and q~="" then
+  for key,z in pairs(D.zone) do
+   if q==zoneKey(z[1]) or q==zoneKey(z[2]) then return key end
+   for _,alias in ipairs(D.zoneNames[key] or {}) do
+    if q==zoneKey(alias) then return key end
+   end
+  end
+ end
+ if id then
+  for key,mapID in pairs(D.mapAliases) do if id==mapID then return key end end
+  if not q and id>0 and D.zone[id] then return id end
+ end
+end
+local function unitCoord(v)
+ return type(v)=="number" and v>=0 and v<=1
+end
+function M.mapLocation(row)
+ if not row or not D.zone[row.zone] then return end
+ if unitCoord(row.x) and unitCoord(row.y) then return row.x,row.y,row.name,false end
+ local area=D.searchAreas[row.name] and D.searchAreas[row.name][row.zone]
+ if area and unitCoord(area[1]) and unitCoord(area[2]) then return area[1],area[2],area[3],true end
 end
 function M.family(name)
  if not name then return end

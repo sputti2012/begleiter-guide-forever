@@ -25,15 +25,21 @@ D.zone[22]={"Westliche Pestländer","Western Plaguelands",4}
 D.zone[198]={"Hyjal","Mount Hyjal",3}
 D.zone[26]={"Hinterland","The Hinterlands",4}
 D.zone[-55]={"Flusslande","Riverglades",4} -- Internal ID, not a Blizzard map ID.
--- Candidates are accepted only after checking the zone name in the running client.
+-- Canonical Forever UI map IDs. The keys are internal zone keys, not map IDs.
+-- Local names and the client's hierarchy can differ between clients.
+D.zoneNames={
+ [84]={"Stadt Sturmwind","Stormwind","City of Stormwind"},
+ [87]={"Iron Forge","Stadt Eisenschmiede"},
+ [-55]={"Die Flusslande","The Riverglades"},
+}
 D.mapAliases={[14]=1417,[15]=1418,[17]=1419,[22]=1422,[25]=1424,[26]=1425,[27]=1426,
  [37]=1429,[47]=1431,[48]=1432,[49]=1433,[50]=1434,[51]=1435,[52]=1436,[56]=1437,
  [62]=1439,[63]=1440,[66]=1443,[69]=1444,[70]=1445,[71]=1446,[77]=1448,[83]=1452,
  [84]=1453,[87]=1455}
-D.unlockDwarf={name="Grif Wildheart",zone=27,where="Kharanos · Jägerquest ab Stufe 10"}
+D.unlockDwarf={name="Grif Wildheart",zone=27,where="Kharanos · Jägerquest ab Stufe 10",x=.458,y=.530}
 D.trainer = {
- {name="Peria Lamenur",zone=27,where="Kharanos · 46,6 / 54,0"},
- {name="Belia Thundergranite",zone=87,where="Halle der Waffen · 70,8 / 85,6"},
+ {name="Peria Lamenur",zone=27,where="Kharanos · 46,7 / 54,0",x=.467,y=.540},
+ {name="Belia Thundergranite",zone=87,where="Halle der Waffen · 70,9 / 85,8",x=.709,y=.858},
  {name="Karrina Mekenda",zone=84,where="Zwergendistrikt · 67,4 / 36,8", x=.674, y=.368},
 }
 D.family = {
