@@ -215,6 +215,32 @@ assert(math.abs(pin.point[4]-167.4)<1e-8 and math.abs(pin.point[5]+189.44)<1e-8)
 mapID=1415;events.OpenMap_ViewChanged();assert(pin.shown and math.abs(pin.point[4]-83.7)<1e-8)
 stitched=false;events.OpenMap_StitchedChanged();assert(not pin.shown)
 OpenMapAPI=nil;C_Map.GetMapInfo=vanillaInfo
+-- The live hunter-with-cat case previously duplicated the same bear and only
+-- opened the trainer. The two rows now have independent zone actions.
+C_Map.GetMapInfo=function(id)
+ if id==1439 then return {name="Dunkelküste",parentMapID=1414} end
+ return vanillaInfo(id)
+end
+click(find("Button","Fundorte",panel))
+assert(find("FontString","Robuster Begleiter",panel))
+assert(find("FontString","Black Bear Patriarch · Stufe 16–17 · Loch Modan",panel))
+assert(find("FontString","Alternative",panel))
+assert(find("FontString","Ghost Saber · Stufe 19–20 · Besonderer Spawn · Dunkelküste",panel))
+local animalMaps={}
+for _,w in ipairs(frames) do
+ if w.text=="Karte" and w.shown and w.parent==panel then animalMaps[#animalMaps+1]=w end
+end
+assert(#animalMaps==2)
+click(animalMaps[1]);assert(mapID==1432 and not pin.shown)
+assert(find("FontString","Gebiet: Loch Modan · keine verifizierte Position hinterlegt.",panel))
+click(animalMaps[2]);assert(mapID==1439 and not pin.shown)
+assert(find("FontString","Gebiet: Dunkelküste · keine verifizierte Position hinterlegt.",panel))
+click(find("Button","Gebietskarte öffnen",panel));assert(mapID==1453 and pin.shown)
+function InCombatLockdown() return true end
+click(animalMaps[2]);assert(mapID==1453)
+function InCombatLockdown() return false end
+print("Tierempfehlungen: getrennte Karte, kein alter Marker, Trainer weiterhin separat, Kampfsperre: OK")
+
 
 click(find("Button","Für dich",panel))
 click(find("Button","Gelernt markieren",panel))

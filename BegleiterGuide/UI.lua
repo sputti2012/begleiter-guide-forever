@@ -401,16 +401,17 @@ toggleLearned=function(p)
  if (db.manual[p.id] or 0)>=p.rank then db.manual[p.id]=nil else db.manual[p.id]=p.rank end
  refresh()
 end
-local function rowText(i,title,detail,p)
+local function rowText(i,title,detail,p,companion)
  local row=rows[i]
  row.title:SetText(title or "");row.detail:SetText(detail or "")
  local marked=p and not p.petConfirmed
  row.mark:SetShown(marked and true or false)
  row.mark:SetEnabled(not preview)
  row.mark.skill=p
- row.loc:SetShown(p~=nil and (p.trainer or p.source)~=nil)
- row.loc:SetEnabled(not preview)
  row.loc.skill=p
+ row.loc.companion=companion
+ row.loc:SetShown(companion~=nil or (p~=nil and (p.trainer or p.source)~=nil))
+ row.loc:SetEnabled(not preview)
  if marked then row.mark:SetText(p.learned and "Zurücksetzen" or "Als gelernt markieren") end
 end
 refresh=function()
@@ -421,8 +422,8 @@ refresh=function()
  local supported=phase=="train"
  local unlock=M.unlock(ctx)
  summary:SetText((preview and "VORSCHAU · " or "").."Jäger · "..(level and "Stufe "..level or "Stufe unbekannt").." · "..zoneName(ctx.zone))
- local starter,alt
- if supported then starter,alt=M.fit(ctx) end
+ local starter,alt,cat
+ if supported then starter,alt,cat=M.fit(ctx) end
  local plan=supported and M.plan(ctx) or {}
  if supported and ctx.pet then
   hero:SetText(ctx.pet..(ctx.petLevel and " · Stufe "..ctx.petLevel or ""))
@@ -450,7 +451,7 @@ refresh=function()
  if starterHelp then
   rowText(1,"Jägerquest zum Zähmen",unlock and (unlock.name.." · "..unlock.where) or "Auf Stufe 10 bei deinem Jäger-Ausbilder nach der Quest fragen.")
   rowText(2,"Danach","Ein Tier auf deinem Level oder darunter zähmen.")
-  if starter then rowText(3,"Fürs Solo-Leveln",describe(starter,false).." · "..zoneName(starter.zone)) end
+  if starter then rowText(3,"Fürs Solo-Leveln",describe(starter,false).." · "..zoneName(starter.zone),nil,starter) end
   if unlock then destination:SetShown(true);destination:SetEnabled(not preview);destination.row=unlock end
   foot:SetText("Der Guide zeigt Lernwege. Das Zähmen und Trainieren machst du im Spiel.")
  elseif main then
@@ -474,8 +475,12 @@ refresh=function()
    end
    destination:SetShown(true);destination:SetEnabled(not preview);destination.row=r
   elseif supported then
-   if starter then rowText(1,"Robuster Begleiter",describe(starter,false).." · "..zoneName(starter.zone)) end
-   if alt then rowText(2,"Alternative",describe(alt,false).." · "..zoneName(alt.zone)) end
+   if starter then rowText(1,"Robuster Begleiter",describe(starter,false).." · "..zoneName(starter.zone),nil,starter) end
+   -- The overview's alternative is relative to the active pet. In Fundorte,
+   -- do not list the same animal a second time when the active pet is a cat.
+   local alternative=alt
+   if starter and alternative==starter then alternative=cat end
+   if alternative then rowText(2,"Alternative",describe(alternative,false).." · "..zoneName(alternative.zone),nil,alternative) end
    local t=M.trainer(ctx.zone)
    rowText(3,"Tiertrainer",describe(t,true).." · "..t.where);destination:SetShown(true);destination:SetEnabled(not preview);destination.row=t
   end
@@ -527,7 +532,8 @@ local function build()
   r.mark=button(panel,"Als gelernt markieren",581,y+5,186,function(b) toggleLearned(b.skill) end)
   r.loc=button(panel,"Karte",493,y+5,78,function(b)
    local p=b.skill
-   if p then focusSource(p.trainer or p.source,p.trainer~=nil) end
+   if b.companion then zoneMap(b.companion)
+   elseif p then focusSource(p.trainer or p.source,p.trainer~=nil) end
   end)
   rows[i]=r
  end

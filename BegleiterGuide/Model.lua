@@ -101,7 +101,7 @@ function M.fit(ctx)
   return not b.flag and b.hi>=ctx.level-5 and (b.family=="croc" or b.family=="turtle" or b.family=="wolf")
  end)[1]
  local alt=ctx.family=="cat" and robust or cat
- return robust and robust.b, alt and alt.b
+ return robust and robust.b, alt and alt.b, cat and cat.b
 end
 function M.plan(ctx)
  local out={}
