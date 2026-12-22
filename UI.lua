@@ -254,7 +254,7 @@ local function show(asPreview)
  if panel.Raise then panel:Raise() end
 end
 local function zoneName(id) return D.zone[id] and D.zone[id][1] or "Gebiet unbekannt" end
-local marker,markTarget,hookedMap,hookedCanvas,hookedOpenMap
+local marker,markTarget,hookedMap,hookedCanvas,hookedOpenMap,clearMarkerButton
 local callbackOwner={}
 local function pair(fn,...)
  if not fn then return end
@@ -302,6 +302,18 @@ local function updateMarker()
  marker:Show()
  return true
 end
+local function syncMarkerButton()
+ if clearMarkerButton then
+  clearMarkerButton:SetShown(not preview and tab=="Fundorte" and markTarget~=nil)
+ end
+end
+local function clearMarker()
+ if preview then return end
+ markTarget=nil
+ updateMarker()
+ syncMarkerButton()
+ foot:SetText("Kartenmarkierung entfernt.");fitText()
+end
 local function watchMap()
  local m,om=WorldMapFrame,OpenMapAPI
  if m and hookedMap~=m then
@@ -323,6 +335,7 @@ end
 local function showMapResult(row,id,opened)
  local x,y,label,area=M.mapLocation(row)
  markTarget=opened and id and x and {id=id,x=x,y=y,label=label,area=area} or nil
+ syncMarkerButton()
  if markTarget then
   watchMap()
   local om=OpenMapAPI
@@ -634,6 +647,7 @@ refresh=function()
   end
   foot:SetText(preview and "Vorschaudaten · Kartenaktion ist im Beispiel deaktiviert." or "Die Karte zeigt hinterlegte Positionen oder nur das Gebiet, keine Live-Spawnpunkte.")
  end
+ syncMarkerButton()
  syncTraining()
  fitText()
 end
@@ -714,6 +728,7 @@ local function build()
   rows[i]=r
  end
  destination=button(panel,"Gebietskarte öffnen",22,411,182,function(b) zoneMap(b.row) end)
+ clearMarkerButton=button(panel,"Markierung entfernen",214,411,185,clearMarker);clearMarkerButton:Hide()
  footerBox=T.box(panel,22,443,746,53,6,C.card,C.cardBorder,1)
  foot=left("",35,451,716,11,false,false,17)
  nextUpgrade=left("",35,475,716,11,true,true,17);nextUpgrade:Hide()
@@ -732,7 +747,7 @@ local function build()
   apply(left,top)
  end,function() if syncSizeLabels then syncSizeLabels() end end)
  panel:SetScript("OnShow",function() apply();refresh() end)
- panel:SetScript("OnHide",function() syncTraining();markTarget=nil;updateMarker();stopCornerResize();stopMove();preview=false;tab="Für dich";focus=nil end)
+ panel:SetScript("OnHide",function() syncTraining();stopCornerResize();stopMove();preview=false;tab="Für dich";focus=nil;syncMarkerButton() end)
  panel:Hide();apply()
 end
 local function options()

@@ -216,6 +216,15 @@ click(find("Button","Für dich",panel));skipNextMap=true
 click(find("Button","Trainer finden",panel));skipNextMap=false
 assert(mapID==1453 and pin.shown and pin.caption.text=="Karrina Mekenda" and pin.icon.texture=="Interface/AddOns/BegleiterGuide/Media/TrainerIcon.tga")
 assert(math.abs(pin.point[4]-337)<1e-8 and math.abs(pin.point[5]+147.2)<1e-8)
+assert(find("Button","Markierung entfernen",panel))
+click(find("Button","×",panel));assert(not panel.shown and pin.shown,"Kartenmarker muss nach Schließen des Guides bleiben")
+WorldMapFrame:SetMapID(1436);assert(not pin.shown)
+WorldMapFrame:SetMapID(1453);assert(pin.shown,"Kartenmarker muss beim Zurückwechseln wieder erscheinen")
+click(find("Button","BG",UIParent));click(find("Button","Fundorte",panel))
+click(find("Button","Markierung entfernen",panel));assert(not pin.shown)
+assert(not find("Button","Markierung entfernen",panel))
+WorldMapFrame:SetMapID(1436);WorldMapFrame:SetMapID(1453);assert(not pin.shown,"Entfernter Marker darf nicht wiederkehren")
+
 -- OpenMap composes Stormwind over an Elwynn host map; structured city info may
 -- not be readable at all. The public OpenMap projection must still set a pin.
 local vanillaInfo=C_Map.GetMapInfo
@@ -245,7 +254,14 @@ click(find("Button","Trainer finden",panel));skipNextMap=false
 assert(mapID==1429 and pin.shown and glided)
 assert(math.abs(glided[1]-.1674)<1e-8 and math.abs(glided[2]-.2368)<1e-8)
 assert(math.abs(pin.point[4]-167.4)<1e-8 and math.abs(pin.point[5]+189.44)<1e-8)
+click(find("Button","×",panel));assert(not panel.shown and pin.shown)
 mapID=1415;events.OpenMap_ViewChanged();assert(pin.shown and math.abs(pin.point[4]-83.7)<1e-8)
+click(find("Button","Vorschau testen",opts))
+click(find("Button","Fundorte",panel))
+assert(not find("Button","Markierung entfernen",panel) and pin.shown,"Vorschau darf echten Marker nicht entfernen")
+click(find("Button","×",panel));assert(pin.shown)
+click(find("Button","BG",UIParent))
+
 stitched=false;events.OpenMap_StitchedChanged();assert(not pin.shown)
 OpenMapAPI=nil;C_Map.GetMapInfo=vanillaInfo
 -- The live hunter-with-cat case previously duplicated the same bear and only
@@ -273,7 +289,7 @@ assert(find("FontString","Tiertrainer",panel) and find("FontString","Kartenmarke
 function InCombatLockdown() return true end
 click(locationMaps[2]);assert(mapID==1453)
 function InCombatLockdown() return false end
-print("Fundorte: drei eigene Kartenknöpfe, korrekter Trainer-Marker, kein alter Marker, Kampfsperre: OK")
+print("Fundorte: eigene Kartenknöpfe, Marker bleibt beim Schließen, Kartenwechsel, Vorschau, Entfernen, Kampfsperre: OK")
 
 
 click(find("Button","Für dich",panel))
