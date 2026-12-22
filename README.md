@@ -12,7 +12,7 @@ Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere 
 
 1. [Installations-ZIP](download/Begleiter-Guide.zip) entpacken und den enthaltenen Ordner `BegleiterGuide` direkt nach `Interface/AddOns` der **WoW-Forever**-Installation kopieren.
 2. In der Charakterauswahl aktivieren. Mit einem Jäger öffnet das Begleiter-Symbol an der Minimap oder im Sammler das Fenster.
-3. **Optionen → AddOns → Begleiter-Guide**: Vorschau, Minimap, Größen getrennt von 85–140 %, Fensterposition sperren oder zentrieren. Die Einstellungen und manuelle Notizen bleiben auf dem Gerät pro Charakter gespeichert.
+3. **Optionen → AddOns → Begleiter-Guide** (oder `/begleiter` bzw. `/bgopt` im Chat): Vorschau, Minimap, Größen getrennt von 85–140 %, Fensterposition sperren oder zentrieren. Die Einstellungen und manuelle Notizen bleiben auf dem Gerät pro Charakter gespeichert.
 
 **Fenstergröße:** Ziehe den kleinen Griff unten rechts. Das Fenster skaliert im gleichen Seitenverhältnis und speichert die Größe. Die Schriftgröße änderst du separat im Menü. Der Griff funktioniert auch bei gesperrter Fensterposition.
 

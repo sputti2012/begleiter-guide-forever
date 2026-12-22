@@ -79,9 +79,10 @@ Enum={SpellBookSpellBank={Pet=1}}
 C_SpellBook={HasPetSpells=function() return 1 end,GetSpellBookItemInfo=function(i,b)
  assert(i==1 and b==1);return {name="Kralle",subName="Rang 2"}
 end}
-local opts
+local opts,openedCategory
+SlashCmdList={}
 Settings={RegisterCanvasLayoutCategory=function(box) opts=box;return {GetID=function()return 1 end} end,
- RegisterAddOnCategory=function() end,OpenToCategory=function(id)assert(id==1) end}
+ RegisterAddOnCategory=function() end,OpenToCategory=function(id)assert(id==1);openedCategory=id end}
 
 local function load(db)
  frames={};BegleiterGuideDB=db
@@ -97,6 +98,11 @@ end
 local function click(b) assert(b and b.enabled and b.shown,debug.traceback(b and tostring(b.text) or "missing button"));b.s.OnClick(b) end
 local f=load({manual={fake=1,claw=99}})
 assert(f.events.UNIT_LEVEL and not BegleiterGuideDB.manual.fake and not BegleiterGuideDB.manual.claw)
+assert(SLASH_BEGLEITERGUIDEOPTIONS1=="/begleiter" and SLASH_BEGLEITERGUIDEOPTIONS2=="/bgopt")
+assert(type(SlashCmdList.BEGLEITERGUIDEOPTIONS)=="function")
+SlashCmdList.BEGLEITERGUIDEOPTIONS("")
+assert(openedCategory==1)
+openedCategory=nil
 local mini=find("Button","BG",UIParent);assert(mini)
 click(mini)
 local panel=find("Frame",nil,UIParent);assert(panel and panel.template=="BackdropTemplate")
@@ -142,6 +148,11 @@ load(saved)
 assert(not find("Button","BG",UIParent))
 click(find("Button","Guide öffnen",opts))
 panel=find("Frame",nil,UIParent);assert(not panel.movable)
+SlashCmdList.BEGLEITERGUIDEOPTIONS("")
+assert(openedCategory==1,"Optionen müssen auch ohne Minimap-Knopf erreichbar sein")
+openedCategory=nil
+click(find("Button","Einstellungen",panel));assert(openedCategory==1)
+print("Chatbefehle und Einstellungen: gleiche Addon-Kategorie, auch ohne Minimap: OK")
 assert(math.abs(panel.point[2].point[4]-1200)<1e-8)
 class="WARRIOR"
 load({})

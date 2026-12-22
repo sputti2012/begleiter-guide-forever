@@ -637,6 +637,12 @@ refresh=function()
  fitText()
 end
 
+local function openOptions()
+ if category and Settings and Settings.OpenToCategory then
+  Settings.OpenToCategory(category:GetID())
+ end
+end
+
 local function build()
  panel=CreateFrame("Frame",nil,UIParent,"BackdropTemplate")
  anchor=CreateFrame("Frame",nil,UIParent);anchor:SetSize(1,1)
@@ -658,7 +664,7 @@ local function build()
  for i,name in ipairs({"Für dich","Tierfähigkeiten","Fundorte"}) do
   tabButtons[name]=button(panel,name,22+(i-1)*153,82,145,function() tab=name;focus=nil;refresh() end,true)
  end
- button(panel,"Einstellungen",481,82,148,function() if category and Settings.OpenToCategory then Settings.OpenToCategory(category:GetID()) end end,true)
+ button(panel,"Einstellungen",481,82,148,openOptions,true)
  T.box(panel,22,123,746,77,7,C.card,C.cardBorder,1)
  T.box(panel,35,138,43,43,7,{.13,.16,.11,1},C.greenBorder,3)
  T.paw(panel,43,146,27,C.greenText)
@@ -788,6 +794,11 @@ f:SetScript("OnEvent",function(self,event,unit)
   db.x,db.y=M.fraction(db.x),M.fraction(db.y)
   db.minimap=db.minimap~=false;db.locked=db.locked==true
   build();options()
+  if SlashCmdList then
+   SLASH_BEGLEITERGUIDEOPTIONS1="/begleiter"
+   SLASH_BEGLEITERGUIDEOPTIONS2="/bgopt"
+   SlashCmdList.BEGLEITERGUIDEOPTIONS=openOptions
+  end
   if hunter then
    local _, setVisible=A.createMinimapLauncher("BegleiterGuideLauncher","BG","Begleiter-Guide",
     "Interface/AddOns/BegleiterGuide/Media/MinimapIcon.tga",db,math.pi*1.25,function()
