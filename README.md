@@ -1,6 +1,6 @@
 # Begleiter-Guide für WoW Forever
 
-**0.2.0 · Deutsch · Allianz, Stufe 1–60 · Trainer- und Tierfundortkarte live bestätigt; Lernerkennung noch nicht vollständig live geprüft**
+**0.3.0 · Deutsch · Allianz, Stufe 1–60 · Trainer- und Tierfundortkarte live bestätigt; Lernerkennung noch nicht vollständig live geprüft**
 
 Die Oberfläche verwendet ein eigenes dunkles Braun-Gold-Design mit aktiven Tabs, abgerundeten Karten und skalierbarer Sans-Serif-Schrift. Die Spiel-Oberflächen anderer Addons bleiben unverändert.
 
@@ -19,6 +19,10 @@ Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere 
 **Minimap:** Das goldene Pfotensymbol sowie die Pfoten- und Buchmarker auf der Weltkarte sind eigene Grafiken.  Standardmäßig sitzt der Knopf separat am Kartenrand, wo OneForAll ihn nicht einsammelt. Außerhalb des Kampfs lässt er sich mit gedrückter linker Maustaste am Kartenrand verschieben. Im Addon-Menü kannst du ihn ausblenden oder mit **Minimap-Knopf in OneForAll anzeigen** den Sammler-Modus wählen. Wenn die optionalen Bibliotheken dafür nicht verfügbar sind, bleibt der eigene Knopf sichtbar.
 
 ## Funktionsumfang
+
+- **Intelligenter Lernstatus:** Öffne einmal die originale Wildtierausbildung mit deinem aktiven Begleiter. Sichtbare, eindeutig erkannte Ränge werden als vom Jäger gelernt pro Charakter gespeichert; das aktive Tier wird weiterhin separat geprüft. Eindeutige Lernmeldungen des Spiels mit Rang oder geprüfter Zauber-ID werden ebenfalls erkannt. Fehlende oder ausgefilterte Ränge werden nicht als ungelernte Ränge ausgegeben. Kein automatischer Trainingskauf, kein Ändern der Filter.
+- **Ausbildungspunkte:** Freie Punkte werden aus dem Spielclient gelesen. Nach Öffnen des Tiertrainings werden verfügbare, eindeutig zugeordnete Rangkosten für das aktuelle Tier berücksichtigt, sofern dessen Zähler und Tierbuch lesbar sind. Bei einem Tierwechsel oder geändertem Fähigkeitsstand werden alte Kosten nicht weiterverwendet.
+- **Nächstes Upgrade:** Die Übersicht zeigt die nächste Tierstufe mit einem passenden Fähigkeitsrang, bei Lerntieren ggf. zusätzlich die notwendige Jägerstufe. Neue Fähigkeiten, Punktestand und Lernstatus sind offline geprüft; der Ingame-Test der neuen Funktionen steht noch aus.
 
 - Stufe 1–9: Vorbereitung auf die Zähmquest. Ab Stufe 10: Tierwahl und Lernwege bis Stufe 60. Für Zwerge ist Grif Wildheart in Kharanos als Einstieg hinterlegt.
 - Liest Jägerlevel, Zone und das aktive Tier, wenn der Client die Daten freigibt. Die kuratierte Liste empfiehlt vor allem Bären und Katzen; für Lernränge sind weitere Tierfamilien enthalten.

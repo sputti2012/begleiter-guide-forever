@@ -2,13 +2,15 @@ local _, A = ...
 local unpack=unpack or table.unpack
 local M,D,T=A.model,A.data,A.theme
 local C=T.color
+local Training=A.training
 local db, panel, anchor, setMinimapVisible, category, ctx
 local stopCornerResize, syncSizeLabels
 local preview, dragging, tab, hunter=false,false,"Für dich",false
 local WIDTH,HEIGHT=790,510
 local labels, buttonFonts={},{}
 local refresh, fitText
-local foot, footerBox, overviewHeading, heroHeading, petBadge
+local foot, footerBox, overviewHeading, heroHeading, petBadge, petPoints, nextUpgrade
+local trainingEpoch=0
 local tabButtons={}
 local trainingLabel, trainingAction, trainingActive, trainingX, trainingY, trainingScale
 local BEAST_TRAINING=5149
@@ -76,13 +78,22 @@ local function player()
  end
  local ranks,bookReadable={},false
  if pet then ranks,bookReadable=petRanks() end
- return {level=read("number",UnitLevel,"player"),faction=read("string",UnitFactionGroup,"player"),race=race,
+ local result={level=read("number",UnitLevel,"player"),faction=read("string",UnitFactionGroup,"player"),race=race,
   zone=M.zone(zone,read("string",GetRealZoneText) or read("string",GetZoneText)),activeMap=zone,
   pet=pet and read("string",UnitName,"pet") or nil,
   petLevel=(petLevel and petLevel>=1) and petLevel or nil,
   family=pet and M.family(read("string",UnitCreatureFamily,"pet")) or nil,
-  petRanks=ranks,petBookReadable=bookReadable,manual=db.manual}
+  petRanks=ranks,petBookReadable=bookReadable,manual=db.manual,hunterRanks=db.hunterRanks}
+ if pet then result.points=Training.points() end
+ result.trainingCosts=Training.currentCosts(result)
+ return result
 end
+local function readTraining()
+ if hunter and db and not preview then
+  Training.scan(player(),db.hunterRanks)
+ end
+end
+
 local function place()
  if not anchor or dragging then return end
  local w,h=UIParent:GetWidth(),UIParent:GetHeight()
@@ -430,6 +441,15 @@ local function abilityName(p)
 end
 local function status(p)
  if p.petConfirmed then return "Im Tierzauberbuch bestätigt" end
+ if p.hunterKnown then
+  if not ctx.pet then return "Jäger kennt Rang · Begleiter rufen" end
+  if p.cost~=nil and ctx.points~=nil and p.cost>ctx.points then
+   return ("Jäger kennt Rang · %d Punkte fehlen"):format(p.cost-ctx.points)
+  elseif p.cost~=nil then
+   return ("Jäger kennt Rang · %d Punkte nötig"):format(p.cost)
+  end
+  return "Jäger kennt Rang · Tiertraining prüfen"
+ end
  if p.learned then return "Von dir als gelernt markiert" end
  if p.petRank then return "Aktives Tier: Rang "..p.petRank.." vorhanden" end
  if not ctx.pet then return "Kein aktives Tier" end
@@ -458,10 +478,17 @@ local function cardData(card,p)
  end
  card.where:SetText(future and (future.name.." · "..zoneName(future.zone)) or route)
  card.status:SetText(p and status(p) or "")
- card.action:SetEnabled(source~=nil)
+ card.action.toTraining=p and p.hunterKnown and not p.petConfirmed or false
+ card.action:SetText(card.action.toTraining and "Zum Tiertraining" or (isTrainer and "Trainer finden" or "Fundgebiet zeigen"))
+ if card.action.toTraining then
+  card.heading:SetText("BEREITS ERLERNT")
+  card.source:SetText("Dein Jäger kennt diesen Rang.")
+  card.where:SetText(ctx.pet and "Im Tiertraining beim Begleiter prüfen." or "Rufe deinen Begleiter.")
+ end
+ card.action:SetEnabled(card.action.toTraining and not preview or (not card.action.toTraining and source~=nil))
  card.action.row=source
  card.mark.skill=p
- card.mark:SetShown(p~=nil and not p.petConfirmed)
+ card.mark:SetShown(p~=nil and not p.petConfirmed and not p.hunterKnown)
  card.mark:SetEnabled(not preview)
  card.mark:SetText(p and p.learned and "Zurücksetzen" or "Gelernt markieren")
 end
@@ -469,14 +496,15 @@ local function setCardVisible(card,value)
  for _,f in ipairs(card.parts) do f:SetShown(value) end
 end
 local function bestFor(plan,isTrainer)
- local first
+ local first,missing,learned
  for _,p in ipairs(plan) do
   if (p.ability.trainer==true)==isTrainer then
    first=first or p
-   if not p.petConfirmed and not p.learned and (p.source or p.trainer) then return p end
+   if not p.petConfirmed and p.hunterKnown then learned=learned or p end
+   if not p.petConfirmed and not p.learned and not p.hunterKnown and (p.source or p.trainer) then missing=missing or p end
   end
  end
- return first
+ return learned or missing or first
 end
 toggleLearned=function(p)
  if preview or not p then return end
@@ -487,13 +515,13 @@ local function rowText(i,title,detail,p,companion)
  local row=rows[i]
  row.title:SetText(title or "");row.detail:SetText(detail or "")
  row.bg:SetShown(title~=nil and title~="")
- local marked=p and not p.petConfirmed
+ local marked=p and not p.petConfirmed and not p.hunterKnown
  row.mark:SetShown(marked and true or false)
  row.mark:SetEnabled(not preview)
  row.mark.skill=p
  row.loc.skill=p
  row.loc.companion=companion
- row.loc:SetShown(companion~=nil or (p~=nil and (p.trainer or p.source)~=nil))
+ row.loc:SetShown(companion~=nil or (p~=nil and not p.hunterKnown and (p.trainer or p.source)~=nil))
  row.loc:SetEnabled(not preview)
  if marked then row.mark:SetText(p.learned and "Zurücksetzen" or "Als gelernt markieren") end
 end
@@ -507,6 +535,9 @@ refresh=function()
  for name,b in pairs(tabButtons) do b:SelectTab(name==tab) end
  heroHeading:SetText(supported and ctx.pet and "DEIN AKTIVER BEGLEITER" or "DEIN BEGLEITER")
  petBadge:SetShown(supported and ctx.pet~=nil);tag:SetShown(supported and ctx.pet~=nil)
+ petPoints:SetShown(supported and ctx.pet~=nil)
+ petPoints:SetText(ctx.points~=nil and ("Ausbildungspunkte: %d frei"):format(ctx.points) or "Ausbildungspunkte nicht lesbar")
+ petPoints:SetTextColor(unpack(ctx.points~=nil and C.gold or C.muted))
  local unlock=M.unlock(ctx)
  summary:SetText((preview and "VORSCHAU · " or "").."Jäger · "..(level and "Stufe "..level or "Stufe unbekannt").." · "..zoneName(ctx.zone))
  local starter,alt,cat
@@ -533,6 +564,16 @@ refresh=function()
  local starterHelp=phase=="prepare" or (supported and not ctx.pet and level==10)
  overviewHeading:SetShown(main and supported and not starterHelp)
  footerBox:SetShown(main and supported and not starterHelp)
+ local upcoming=main and supported and not starterHelp and M.nextUpgrade(ctx)
+ nextUpgrade:SetShown(upcoming and true or false)
+ if upcoming then
+  local info=("Ab Tierstufe %d: %s Rang %d"):format(upcoming.min,upcoming.ability.de,upcoming.rank)
+  if upcoming.sourceLevel and upcoming.sourceLevel>math.max(ctx.level,upcoming.min) then
+   info=info..(" · Lerntier ab Jägerstufe %d"):format(upcoming.sourceLevel)
+  end
+  if upcoming.count>1 then info=info..(" · +%d weitere"):format(upcoming.count-1) end
+  nextUpgrade:SetText(info)
+ end
  setCardVisible(cards[1],main and supported and not starterHelp)
  setCardVisible(cards[2],main and supported and not starterHelp)
  for i=1,#rows do rowText(i) end
@@ -552,7 +593,7 @@ refresh=function()
   for i,p in ipairs(plan) do
    rowText(i,abilityName(p),("Ab Tierstufe %d · %s · %s"):format(p.min,p.ability.trainer and "Trainer" or "Lerntier",status(p)),p)
   end
-  foot:SetText("Tierbuch = aktives Tier. „Als gelernt markieren“ speichert nur deine Notiz.")
+  foot:SetText("Tiertraining öffnen, um bekannte Ränge abzugleichen. Markierungen sind eigene Notizen.")
  else
   if focus then
    local r=focus.row
@@ -604,7 +645,8 @@ local function build()
  T.box(panel,22,123,746,77,7,C.card,C.cardBorder,1)
  T.box(panel,35,138,43,43,7,{.13,.16,.11,1},C.greenBorder,3)
  T.paw(panel,43,146,27,C.greenText)
- heroHeading=left("",92,129,560,10,false,true,15)
+ heroHeading=left("",92,129,360,10,false,true,15)
+ petPoints=left("",435,129,319,10,false,true,15);petPoints:SetJustifyH("RIGHT")
  heroHeading:SetTextColor(unpack(C.muted))
  hero=left("",92,145,535,17,false,true,25)
  sub=left("",92,172,659,11,false,false,18)
@@ -626,7 +668,9 @@ local function build()
   c.status:SetTextColor(unpack(C.muted))
   local bw=kind=="wild" and 164 or 137
   c.action=button(panel,kind=="trainer" and "Trainer finden" or "Fundgebiet zeigen",x+14,387,bw,
-    function(b) focusSource(b.row,kind=="trainer") end)
+    function(b)
+     if b.toTraining then tab="Tierfähigkeiten";focus=nil;refresh() else focusSource(b.row,kind=="trainer") end
+    end)
   c.mark=button(panel,"Gelernt markieren",x+14+bw+7,387,kind=="wild" and 166 or 139,function(b) toggleLearned(b.skill) end)
   c.parts={bg,accent,divider,c.heading,c.name,c.source,c.where,c.status,c.action,c.mark}
   return c
@@ -646,8 +690,9 @@ local function build()
   rows[i]=r
  end
  destination=button(panel,"Gebietskarte öffnen",22,411,182,function(b) zoneMap(b.row) end)
- footerBox=T.box(panel,22,443,746,37,6,C.card,C.cardBorder,1)
- foot=left("",35,454,716,11,false,false,17)
+ footerBox=T.box(panel,22,443,746,53,6,C.card,C.cardBorder,1)
+ foot=left("",35,451,716,11,false,false,17)
+ nextUpgrade=left("",35,475,716,11,true,true,17);nextUpgrade:Hide()
  trainingLabel=button(panel,"Tiertraining öffnen",22,474,250,function() end)
  trainingLabel:SetEnabled(false);trainingLabel:Hide()
  if hunter and RegisterStateDriver and UnregisterStateDriver then
@@ -720,6 +765,7 @@ f:SetScript("OnEvent",function(self,event,unit)
   if type(BegleiterGuideDB)~="table" then BegleiterGuideDB={} end
   db=BegleiterGuideDB
   if type(db.manual)~="table" then db.manual={} end
+  db.hunterRanks=Training.sanitize(db.hunterRanks)
   for k,v in pairs(db.manual) do if not D.abilities[k] or type(v)~="number" or v~=v or not D.abilities[k].levels[v] then db.manual[k]=nil end end
   db.window,db.text=M.scale(db.window),M.scale(db.text)
   db.x,db.y=M.fraction(db.x),M.fraction(db.y)
@@ -733,8 +779,25 @@ f:SetScript("OnEvent",function(self,event,unit)
    setMinimapVisible=setVisible
   end
   for _,name in ipairs({"PLAYER_LEVEL_UP","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","UNIT_PET","UNIT_LEVEL",
-                          "SPELLS_CHANGED","SPELL_TEXT_UPDATE","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED"}) do self:RegisterEvent(name) end
+                          "SPELLS_CHANGED","SPELL_TEXT_UPDATE","TRAINER_SHOW","TRAINER_UPDATE","TRAINER_CLOSED","CHAT_MSG_SYSTEM","UNIT_PET_TRAINING_POINTS","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED"}) do self:RegisterEvent(name) end
  elseif event=="DISPLAY_SIZE_CHANGED" or event=="UI_SCALE_CHANGED" then apply()
+ elseif event=="TRAINER_SHOW" then
+  trainingEpoch=trainingEpoch+1
+  local epoch=trainingEpoch
+  readTraining();refresh()
+  if C_Timer and C_Timer.After then
+   C_Timer.After(.2,function()
+    if epoch==trainingEpoch then readTraining();refresh() end
+   end)
+  end
+ elseif event=="TRAINER_CLOSED" then
+  trainingEpoch=trainingEpoch+1;refresh()
+ elseif event=="CHAT_MSG_SYSTEM" then
+  if hunter and not preview and Training.learnMessage(unit,db.hunterRanks) then refresh() end
+ elseif event=="TRAINER_UPDATE" or event=="UNIT_PET_TRAINING_POINTS" then readTraining();refresh()
+ elseif event=="PLAYER_ENTERING_WORLD" then Training.clearCosts();refresh()
+ elseif event=="UNIT_PET" and readable(unit,"string") and (unit=="player" or unit=="pet") then
+  Training.clearCosts();trainingEpoch=trainingEpoch+1;refresh()
  elseif event~="UNIT_PET" and event~="UNIT_LEVEL" or readable(unit,"string") and (unit=="player" or unit=="pet") then
   refresh()
  end

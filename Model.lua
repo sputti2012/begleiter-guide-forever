@@ -109,6 +109,8 @@ function M.plan(ctx)
  local level=ctx.petLevel or ctx.level
  local manual=ctx.manual or {}
  local known=ctx.petRanks or {}
+ local hunterRanks=ctx.hunterRanks or {}
+ local costs=ctx.trainingCosts or {}
  for _,key in ipairs({"claw","bite","growl","armor","stamina"}) do
   local a=D.abilities[key]
   -- Without a readable/known family offer only the generally trainable skills.
@@ -129,12 +131,41 @@ function M.plan(ctx)
     local learned=(manual[key] or 0)>=best
     local petConfirmed=(known[key] or 0)>=best
     out[#out+1]={id=key,rank=best,min=a.levels[best],ability=a,source=source and source.b,future=future,
-      trainer=a.trainer and M.trainer(ctx.zone) or nil, learned=learned,petConfirmed=petConfirmed,petRank=known[key]}
+      trainer=a.trainer and M.trainer(ctx.zone) or nil, learned=learned,petConfirmed=petConfirmed,petRank=known[key],
+      hunterKnown=hunterRanks[key] and hunterRanks[key][best]==true or false,cost=costs[key] and costs[key][best]}
    end
   end
  end
  return out
 end
+-- Next eligible tier, ordered by usefulness for the active pet. Keep the
+-- unlock level separate from the player's level needed to tame its source.
+function M.nextUpgrade(ctx)
+ if M.phase(ctx)~="train" or not ctx.pet or not ctx.petLevel or ctx.petLevel>=60 then return end
+ local winner,count
+ for _,key in ipairs({"claw","bite","growl","armor","stamina"}) do
+  local a=D.abilities[key]
+  if a.trainer or a.families[ctx.family] then
+   local best
+   for rank,min in pairs(a.levels) do
+    if min>ctx.petLevel and rank>((ctx.petRanks or {})[key] or 0) and (not best or min<best.min) then
+     best={id=key,rank=rank,min=min,ability=a}
+    end
+   end
+   if best then
+    if not winner or best.min<winner.min then winner,count=best,1
+    elseif best.min==winner.min then count=count+1 end
+   end
+  end
+ end
+ if winner and not winner.ability.trainer and not ((ctx.hunterRanks or {})[winner.id] or {})[winner.rank] then
+  for _,b in ipairs(D.beasts) do
+   if b.teaches[winner.id]==winner.rank and (not winner.sourceLevel or b.lo<winner.sourceLevel) then winner.sourceLevel=b.lo end
+  end
+ end
+ if winner then winner.count=count end
+ return winner
+end
 function M.demo()
- return {level=10,petLevel=10,pet="Bär",family="bear",zone=37,faction="Alliance",race="Dwarf",manual={},petRanks={claw=1}}
+ return {level=10,petLevel=10,pet="Bär",family="bear",zone=37,faction="Alliance",race="Dwarf",manual={},petRanks={claw=1},petBookReadable=true,points=12,hunterRanks={growl={[2]=true}},trainingCosts={growl={[2]=0}}}
 end

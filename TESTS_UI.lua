@@ -86,7 +86,7 @@ Settings={RegisterCanvasLayoutCategory=function(box) opts=box;return {GetID=func
 local function load(db)
  frames={};BegleiterGuideDB=db
  local a={}
- for _,file in ipairs({"Data","Model","CornerResize","MinimapLauncher","Theme","UI"}) do assert(loadfile(""..file..".lua"))("BegleiterGuide",a) end
+ for _,file in ipairs({"Data","Model","Training","CornerResize","MinimapLauncher","Theme","UI"}) do assert(loadfile(""..file..".lua"))("BegleiterGuide",a) end
  local f=frames[1];f.s.OnEvent(f,"PLAYER_LOGIN");return f
 end
 local function find(kind,ss,parent)
@@ -544,3 +544,79 @@ print("Design: eigene Farben, Schrift, aktive Tabs, Hover, Bedienelemente und Sc
 
 assert(separate and separate.texture=="Interface/AddOns/BegleiterGuide/Media/MinimapIcon.tga")
 print("Eigenes Minimap-Icon in Standalone und OneForAll: OK")
+
+-- Actual game API read-only integration. Positive known ranks only, real
+-- remaining points, no expense inference after switching pets or spell ranks.
+do
+ class,level,pet="HUNTER",22,true
+ local petLevel,petName=21,"Gringer"
+ function UnitLevel(w) return w=="pet" and petLevel or level end
+ function UnitName() return petName end
+ function UnitCreatureFamily() return "Katze" end
+ InCombatLockdown=function()return false end
+ C_SpellBook.HasPetSpells=function()return 1 end
+ C_SpellBook.GetSpellBookItemInfo=function()return {name="Knurren",subName="Rang 3",spellID=14917} end
+ local total,used=30,25
+ C_PetInfo={GetPetTrainingPoints=function()return total,used end}
+ local trainerType,visible=1,true
+ Enum.TrainerType={Pet=2,Class=1}
+ C_Trainer={GetTrainerType=function()return trainerType end}
+ ClassTrainerFrame={IsShown=function()return visible end}
+ local entries={{"Kralle","available",nil,16,"Rang 3",12},{"Knurren","used",nil,20,"Rang 3",0},
+  {"Beißen","unavailable",nil,24,"Rang 4",20},{"Große Ausdauer","available",nil,18,"Rang 3",3},
+  {"Natürliche Rüstung","available",nil,18,"",5}}
+ function GetNumTrainerServices()return #entries end
+ function GetTrainerServiceInfo(i)local r=entries[i];return r[1],r[2],r[3],r[4],r[5] end
+ function GetTrainerServiceCost(i)return entries[i][6] end
+ -- Any attempt to change Blizzard's filters or buy training must fail tests.
+ function SetTrainerServiceTypeFilter()error("Never mutate the trainer's filters") end
+ function BuyTrainerService()error("Never train pets automatically") end
+ C_Timer=nil
+ local events=load({})
+ local launcher=find("Button","BG",UIParent)
+ click(launcher)
+ local guide=find("Frame",nil,UIParent)
+ assert(find("FontString","Ausbildungspunkte: 5 frei",guide))
+ assert(find("FontString","Ab Tierstufe 24: Kralle Rang 4 · Lerntier ab Jägerstufe 25 · +3 weitere",guide))
+ -- Wrong NPC type must never be treated as Beast Training.
+ events.s.OnEvent(events,"TRAINER_SHOW")
+ assert(next(BegleiterGuideDB.hunterRanks)==nil)
+ trainerType=2
+ events.s.OnEvent(events,"TRAINER_SHOW")
+ assert(BegleiterGuideDB.hunterRanks.claw[3] and BegleiterGuideDB.hunterRanks.growl[3] and BegleiterGuideDB.hunterRanks.bite[4])
+ assert(not BegleiterGuideDB.hunterRanks.bite[3] and not BegleiterGuideDB.hunterRanks.armor)
+ assert(find("FontString","Jäger kennt Rang · 7 Punkte fehlen",guide))
+ assert(find("FontString","Dein Jäger kennt diesen Rang.",guide))
+ local open=find("Button","Zum Tiertraining",guide);click(open)
+ assert(find("FontString","Ab Tierstufe 16 · Lerntier · Jäger kennt Rang · 7 Punkte fehlen",guide))
+ assert(find("FontString","Ab Tierstufe 18 · Trainer · Jäger kennt Rang · 3 Punkte nötig",guide))
+ -- Hidden rows retain positive exact rank knowledge but no rank guessing.
+ entries={{"Knurren","used",nil,20,"Rang 3",0}}
+ events.s.OnEvent(events,"TRAINER_UPDATE")
+ assert(BegleiterGuideDB.hunterRanks.claw[3])
+ assert(find("FontString","Ab Tierstufe 16 · Lerntier · Jäger kennt Rang · Tiertraining prüfen",guide))
+ visible=false;events.s.OnEvent(events,"TRAINER_CLOSED")
+ used=30;events.s.OnEvent(events,"UNIT_PET_TRAINING_POINTS")
+ assert(find("FontString","Ausbildungspunkte: 0 frei",guide))
+ total=nil;events.s.OnEvent(events,"UNIT_PET_TRAINING_POINTS")
+ assert(find("FontString","Ausbildungspunkte nicht lesbar",guide))
+ total=40;used=20;entries={{"Kralle","available",nil,16,"Rang 3",12}}
+ visible=true;events.s.OnEvent(events,"TRAINER_SHOW")
+ assert(find("FontString","Ab Tierstufe 16 · Lerntier · Jäger kennt Rang · 12 Punkte nötig",guide))
+ visible=false;events.s.OnEvent(events,"TRAINER_CLOSED");petName="Neuer Begleiter"
+ events.s.OnEvent(events,"UNIT_PET","player")
+ assert(find("FontString","Ab Tierstufe 16 · Lerntier · Jäger kennt Rang · Tiertraining prüfen",guide))
+ ERR_LEARN_SPELL_S="Ihr habt einen neuen Zauber erlernt: %s."
+ events.s.OnEvent(events,"CHAT_MSG_SYSTEM","Ihr habt einen neuen Zauber erlernt: Beißen (Rang 3).")
+ assert(BegleiterGuideDB.hunterRanks.bite[3])
+ -- Learned status changes without reopening the guide; active spellbook wins.
+ C_SpellBook.GetSpellBookItemInfo=function()return {name="Kralle",subName="Rang 3",spellID=16829} end
+ events.s.OnEvent(events,"SPELLS_CHANGED")
+ assert(find("FontString","Ab Tierstufe 16 · Lerntier · Im Tierzauberbuch bestätigt",guide))
+ local saved=BegleiterGuideDB;events=load(saved)
+ assert(BegleiterGuideDB.hunterRanks.claw[3] and BegleiterGuideDB.hunterRanks.bite[3])
+ click(find("Button","BG",UIParent));guide=find("Frame",nil,UIParent)
+ petLevel=24;events.s.OnEvent(events,"UNIT_LEVEL","pet")
+ assert(find("FontString","Ab Tierstufe 30: Knurren Rang 4 · +2 weitere",guide))
+end
+print("QoL: echte Trainingspunkte, exakte Lernstatus, filter-sicher, Live-Aktualisierung, Tierwechsel, gespeicherte Ränge und nächster Rang: OK")

@@ -1,5 +1,5 @@
 local A={}
-for _,file in ipairs({"Data","Model"}) do assert(loadfile(""..file..".lua"))("BegleiterGuide",A) end
+for _,file in ipairs({"Data","Model","Training"}) do assert(loadfile(""..file..".lua"))("BegleiterGuide",A) end
 local M,D=A.model,A.data
 assert(#D.beasts>=15)
 for _,b in ipairs(D.beasts) do
@@ -92,3 +92,34 @@ for level=1,60 do for family in pairs(D.family) do for zone in pairs(D.zone) do
  end
 end end end
 print("Daten, Stufe 1–60, Zähmquest, Ränge, Fundorte und Vorschau: OK")
+
+-- Exact rank knowledge and future eligibility.
+local check={faction="Alliance",race="Dwarf",level=22,pet="Gringer",petLevel=21,family="cat",petRanks={claw=2},petBookReadable=true}
+local nextRank=M.nextUpgrade(check)
+assert(nextRank.id=="claw" and nextRank.rank==4 and nextRank.min==24 and nextRank.sourceLevel==25 and nextRank.count==4)
+check.hunterRanks={claw={[4]=true}}
+assert(not get(check,"claw").hunterKnown)
+check.hunterRanks.claw[3]=true
+assert(get(check,"claw").hunterKnown and not get(check,"claw").petConfirmed)
+check.trainingCosts={claw={[3]=9}};assert(get(check,"claw").cost==9)
+local T=A.training;local known=T.sanitize({claw={[3]=true,[4]="yes",[99]=true},fake={[1]=true}})
+assert(known.claw[3] and not known.claw[4] and not known.claw[99] and not known.fake)
+ERR_LEARN_SPELL_S="Ihr habt einen neuen Zauber erlernt: %s."
+assert(T.learnMessage("Ihr habt einen neuen Zauber erlernt: Beißen (Rang 3).",known) and known.bite[3])
+assert(not T.learnMessage("Euer Begleiter hat Kralle (Rang 4) erlernt.",known))
+assert(not T.learnMessage("Ihr habt einen neuen Zauber erlernt: Knurren.",known))
+assert(T.learnMessage("Ihr habt einen neuen Zauber erlernt: |Hspell:14918|h[Knurren]|h.",known) and known.growl[4])
+check.petLevel=60;assert(not M.nextUpgrade(check))
+print("Exakte Jäger-Ränge, eindeutige Lernmeldungen und nächstes Upgrade: OK")
+
+for _,family in ipairs({"cat","bear","wolf","boar","spider","turtle","owl","crab","croc","scorpid","carrion"}) do
+ for lvl=10,60 do
+  local context={faction="Alliance",level=lvl,pet="Test",petLevel=lvl,family=family}
+  local n=M.nextUpgrade(context)
+  if n then
+   assert(n.min>lvl and n.min<=60 and n.count>=1)
+   assert(n.ability.trainer or n.ability.families[family])
+  else assert(lvl==60) end
+ end
+end
+print("Nächstes Upgrade für alle unterstützten Familien und Level: OK")
