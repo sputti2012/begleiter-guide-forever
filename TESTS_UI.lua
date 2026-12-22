@@ -56,6 +56,7 @@ for _,name in ipairs({"SetFrameLevel","SetNormalFontObject","SetHighlightFontObj
  "SetWordWrap","SetMaxLines","SetFrameStrata","SetClampedToScreen","EnableMouse",
  "SetBackdrop","SetBackdropColor","SetBackdropBorderColor","RegisterForDrag","Raise"}) do widget[name]=function() end end
 
+function widget:EnableMouse(v) self.mouseEnabled=v end
 function widget:SetColorTexture(...) self.color={...} end
 function widget:SetTextColor(...) self.color={...} end
 UIParent=new("Frame");UIParent:SetSize(1920,1080)
@@ -842,7 +843,7 @@ do
  assert(not toast() and sounds==0)
  function InCombatLockdown()return true end
  message("Ihr habt einen neuen Zauber erlernt: Kralle (Rang 3).")
- local popup=toast();assert(popup and popup.shown and popup.parent==UIParent)
+ local popup=toast();assert(popup and popup.shown and popup.parent==UIParent and not popup.mouseEnabled)
  assert(find("FontString","NEUE TIERFÄHIGKEIT GELERNT",popup))
  assert(find("FontString","Kralle · Rang 3",popup))
  assert(sounds==1 and volume==1 and BegleiterGuideDB.hunterRanks.claw[3])
@@ -866,6 +867,7 @@ do
  click(find("Button","Vorschau testen",opts))
  message("Ihr habt einen neuen Zauber erlernt: Kralle (Rang 4).")
  assert(popup.shown and sounds==3 and BegleiterGuideDB.hunterRanks.claw[4])
+ popup.s.OnUpdate(popup,7);assert(not popup.shown)
  -- The three value controls are independent of normal window/font scaling.
  local function controlAt(text,y)
   for _,w in ipairs(frames) do
@@ -883,11 +885,11 @@ do
  assert(db.learnVolume==0 and not controlAt("−",132).enabled)
  click(find("Button","Lernmeldung testen",learnOpts));assert(sounds==4 and popup.shown)
  -- A persistent, draggable test is not a real announcement.
- click(find("Button","Position verschieben",learnOpts));assert(popup.movable and not popup.s.OnUpdate)
+ click(find("Button","Position verschieben",learnOpts));assert(popup.movable and popup.mouseEnabled and not popup.s.OnUpdate)
  popup.s.OnDragStart(popup);assert(popup.moving)
  popup.x,popup.y=1400/1.2,400/1.2
  popup.s.OnDragStop(popup);assert(not popup.moving and math.abs(db.learnX-1400/1920)<1e-8 and math.abs(db.learnY-400/1080)<1e-8)
- click(find("Button","Position speichern",learnOpts));assert(not popup.shown and not popup.movable)
+ click(find("Button","Position speichern",learnOpts));assert(not popup.shown and not popup.movable and not popup.mouseEnabled)
  local x,y=db.learnX,db.learnY
  events=load(db);assert(BegleiterGuideDB.learnVolume==0 and BegleiterGuideDB.learnSize==120 and BegleiterGuideDB.learnDuration==9)
  assert(BegleiterGuideDB.learnX==x and BegleiterGuideDB.learnY==y)
@@ -897,13 +899,26 @@ do
  UIParent:SetSize(400,200);event("DISPLAY_SIZE_CHANGED")
  assert(popup.scale<1 and anchor.point[4]+440*popup.scale/2<=400+1e-6 and anchor.point[5]-96*popup.scale/2>=-1e-6)
  UIParent:SetSize(1920,1080);event("DISPLAY_SIZE_CHANGED")
- event("PLAYER_REGEN_DISABLED");assert(not popup.shown and not popup.movable)
+ event("PLAYER_REGEN_DISABLED");assert(not popup.shown and not popup.movable and not popup.mouseEnabled)
  click(find("Button","Position verschieben",learnOpts));assert(popup.shown)
- learnOpts:Hide();assert(not popup.shown and not popup.movable)
+ learnOpts:Hide();assert(not popup.shown and not popup.movable and not popup.mouseEnabled)
  learnOpts:Show();click(find("Button","Alles zurücksetzen",learnOpts))
  assert(db.learnVolume==100 and db.learnSize==100 and db.learnDuration==7 and db.learnX==.5 and db.learnY==.86)
+ -- Two successive learns each receive their full interval and the test
+ -- button cannot erase a genuine notification.
+ message("Ihr habt einen neuen Zauber erlernt: Kralle (Rang 5).")
+ assert(sounds==5 and find("FontString","Kralle · Rang 5",popup))
+ message("Ihr habt einen neuen Zauber erlernt: Beißen (Rang 5).")
+ assert(not find("Button","Lernmeldung testen",learnOpts).enabled)
+ -- Also exercise the race guard if a stale click arrives.
+ local testButton=find("Button","Lernmeldung testen",learnOpts);testButton.s.OnClick(testButton)
+ assert(sounds==5 and find("FontString","Kralle · Rang 5",popup) and not popup.mouseEnabled)
+ assert(not find("Button","Position verschieben",learnOpts).enabled)
+ popup.s.OnUpdate(popup,7)
+ assert(popup.shown and sounds==6 and popup.remaining==7 and find("FontString","Beißen · Rang 5",popup))
+ popup.s.OnUpdate(popup,7);assert(not popup.shown and find("Button","Position verschieben",learnOpts).enabled)
  -- Non-hunters don't receive the configuration link or alert.
  class="WARRIOR";events=load({});event("CHAT_MSG_SYSTEM","Ihr habt einen neuen Zauber erlernt: Kralle (Rang 3).")
- assert(not toast() and sounds==4 and not find("Button","Lernmeldung einstellen",opts))
+ assert(not toast() and sounds==6 and not find("Button","Lernmeldung einstellen",opts))
 end
-print("Lernmeldung: geschlossener Guide, Kampf, Ton, sieben Sekunden, Testknopf, Deaktivierung und Duplikate: OK")
+print("Lernmeldung: Kampf, Ton, Einstellungen, gespeicherte Position, Vorschau, Warteschlange, Deaktivierung und Duplikate: OK")

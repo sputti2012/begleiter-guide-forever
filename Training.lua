@@ -116,13 +116,14 @@ end
 -- active pet spellbook. Never mistake a normal hunter spell for a pet skill.
 local function splitRank(name)
  if not readable(name,"string") then return end
- local base,rank=name:match("^(.-)%s*%((Rang %d+)%)$")
- if not base then base,rank=name:match("^(.-)%s*%((Rank %d+)%)$") end
- return base or name,rank and tonumber(rank:match("%d+"))
+ name=name:match("^%s*(.-)%s*$")
+ local base,rank=name:match("^(.-)%s*%(%s*Rang%s+(%d+)%s*%)$")
+ if not base then base,rank=name:match("^(.-)%s*%(%s*Rank%s+(%d+)%s*%)$") end
+ return base or name,tonumber(rank)
 end
 local function rankNumber(text)
  if readable(text,"string") then
-  return tonumber(text:match("^Rang%s+(%d+)$") or text:match("^Rank%s+(%d+)$"))
+  return tonumber(text:match("^%s*Rang%s+(%d+)%s*$") or text:match("^%s*Rank%s+(%d+)%s*$"))
  end
 end
 local function matchPet(name,id)
@@ -134,31 +135,30 @@ local function matchPet(name,id)
  local base,rank=splitRank(name)
  if not base or (not rank and not id) then return end
  for i=1,math.min(n,100) do
-  local info=read("table",book.GetSpellBookItemInfo,i,bank)
-  if info then
-   local bookName,bookRank=splitRank(info.name)
-   local spellID=readable(info.spellID,"number") and info.spellID or nil
-   bookRank=bookRank or rankNumber(info.subName)
-   if (not bookName or not bookRank) and book.GetSpellBookItemName then
-    local ok,slotName,sub=pcall(book.GetSpellBookItemName,i,bank)
-    if ok then
-     local b,r=splitRank(slotName)
-     bookName=bookName or b;bookRank=bookRank or r or rankNumber(sub)
-    end
+  -- Some clients return no item info but expose readable name/subtext or type.
+  local info=read("table",book.GetSpellBookItemInfo,i,bank) or {}
+  local bookName,bookRank=splitRank(info.name)
+  local spellID=readable(info.spellID,"number") and info.spellID or nil
+  bookRank=bookRank or rankNumber(info.subName)
+  if (not bookName or not bookRank) and book.GetSpellBookItemName then
+   local ok,slotName,sub=pcall(book.GetSpellBookItemName,i,bank)
+   if ok then
+    local b,r=splitRank(slotName)
+    bookName=bookName or b;bookRank=bookRank or r or rankNumber(sub)
    end
-   if not spellID and book.GetSpellBookItemType then
-    local ok,_,_,sid=pcall(book.GetSpellBookItemType,i,bank)
-    if ok and readable(sid,"number") then spellID=sid end
-   end
-   if spellID and C_Spell then
-    bookName=bookName or read("string",C_Spell.GetSpellName,spellID)
-    bookRank=bookRank or rankNumber(read("string",C_Spell.GetSpellSubtext,spellID))
-   end
-   if base==bookName and ((rank and rank==bookRank) or
-     (not rank and id and id==spellID)) then
-    local r=rank or bookRank
-    return base..(r and (" · Rang "..r) or ""),base..":"..tostring(r or spellID)
-   end
+  end
+  if not spellID and book.GetSpellBookItemType then
+   local ok,_,_,sid=pcall(book.GetSpellBookItemType,i,bank)
+   if ok and readable(sid,"number") then spellID=sid end
+  end
+  if spellID and C_Spell then
+   bookName=bookName or read("string",C_Spell.GetSpellName,spellID)
+   bookRank=bookRank or rankNumber(read("string",C_Spell.GetSpellSubtext,spellID))
+  end
+  if base==bookName and ((rank and rank==bookRank) or
+    (not rank and id and id==spellID)) then
+   local r=rank or bookRank
+   return base,r,spellID
   end
  end
 end
@@ -185,8 +185,10 @@ function T.learnMessage(msg,known)
      local name=raw:gsub("|H.-|h(.-)|h",function(link)
       return link:gsub("^%[",""):gsub("%]$","")
      end):gsub("^%[",""):gsub("%]$","")
-     local explicit,explicitRank=M.spellRank(name,nil)
-     local ability,rank=M.spellRank(name,nil,id)
+     local base,visibleRank=splitRank(name)
+     local subtext=visibleRank and ("Rang "..visibleRank) or nil
+     local explicit,explicitRank=M.spellRank(base,subtext)
+     local ability,rank=M.spellRank(base,subtext,id)
      -- Names with explicit ranks and linked IDs must not disagree.
      if explicit and (explicit~=ability or explicitRank~=rank) then return false end
      if ability then
@@ -195,8 +197,17 @@ function T.learnMessage(msg,known)
       known[ability]=known[ability] or {};known[ability][rank]=true
       return true,a.de.." · Rang "..rank,ability..":"..rank
      end
-     local title,token=matchPet(name,id)
-     if title then return true,title,token end
+     local bookName,bookRank,bookID=matchPet(name,id)
+     if bookName then
+      -- A link with an unmapped spell ID can still establish a curated rank
+      -- through the exact pet-book match. Keep the same canonical alert token.
+      local k,r=M.spellRank(bookName,bookRank and ("Rang "..bookRank) or nil)
+      if k and D.abilities[k].levels[r] then
+       known[k]=known[k] or {};known[k][r]=true
+       return true,D.abilities[k].de.." · Rang "..r,k..":"..r
+      end
+      return true,bookName..(bookRank and (" · Rang "..bookRank) or ""),bookName..":"..tostring(bookRank or bookID)
+     end
     end
    end
   end

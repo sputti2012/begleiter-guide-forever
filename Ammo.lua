@@ -75,7 +75,7 @@ function F.itemName(id)
 end
 function F.position(ctx)
  local ok,inside=call(IsInInstance)
- if ok and (not readable(inside,"boolean") or inside) then return end
+ if IsInInstance and (not ok or not readable(inside,"boolean") or inside) then return end
  local map=ctx.activeMap
  if not number(map) or map<=0 then return end
  local pOk,p=call(C_Map and C_Map.GetPlayerMapPosition,map,"player")
@@ -104,8 +104,9 @@ function F.nearest(ctx,kind)
  local c,u,v=world(map,x,y)
  local ok,w,h=call(C_Map and C_Map.GetMapWorldSize,map)
  local sized=ok and number(w) and number(h) and w>0 and h>0
- local best,approx
+ local best,approx,localUncertain
  local function prefer(current,row,id,rank,d,units)
+  if not number(d) then return current end
   if not current or d<current.score or (d==current.score and rank>current.rank) or
     (d==current.score and rank==current.rank and row.npc<current.row.npc) then
    return {row=row,item=id,rank=rank,score=d,yards=units and d or nil}
@@ -116,19 +117,25 @@ function F.nearest(ctx,kind)
   local item,rank=F.bestStock(row,kind,ctx.level)
   if item and mapSuitable(row) then
    local rc,rx,ry=world(row.map,row.x,row.y)
+   if row.map==map then
+    -- Rank ALL local candidates in the same units. If one native transform
+    -- fails and map size is unknown, the local estimate must include even
+    -- those candidates whose native projection happened to succeed.
+    approx=prefer(approx,row,item,rank,distance(x,y,row.x,row.y),false)
+   end
    if c~=nil and rc==c and rx then
     best=prefer(best,row,item,rank,distance(u,v,rx,ry),true)
    elseif row.map==map then
     if sized then
      best=prefer(best,row,item,rank,distance(x*w,y*h,row.x*w,row.y*h),true)
     else
-     approx=prefer(approx,row,item,rank,distance(x,y,row.x,row.y),false)
+     localUncertain=true
     end
    end
   end
  end
  -- If a candidate in the current map couldn't be compared in yards,
  -- prefer the local candidate rather than claiming a far-away one is nearest.
- if approx and (not best or best.row.map~=map) then return approx end
+ if localUncertain and approx then return approx end
  return best or approx,not (best or approx) and "Kein passender bekannter Händler mit vergleichbarer Position." or nil
 end

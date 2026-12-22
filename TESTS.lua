@@ -212,6 +212,15 @@ do
  r=F.nearest(ctx,"arrow");assert(r and r.row.map==1457)
  C_Map.GetWorldPosFromMapPos=nil;C_Map.GetMapWorldSize=nil
  r=F.nearest(ctx,"arrow");assert(r and not r.yards and r.row.map==1457)
+ -- If one local conversion fails, include all local points in the estimate.
+ map=1453;ctx.activeMap=map;ctx.level=40;px,py=.584,.69
+ C_Map.GetWorldPosFromMapPos=function(id,p)
+  local x,y=p:GetXY()
+  if id==1453 and x==.584 and y==.69 then return 0,vec(x*1000,y*1000) end
+  if id==1453 and x~=.640 then return 0,vec(x*1000,y*1000) end
+ end
+ r=F.nearest(ctx,"arrow");assert(r and r.row.npc==1298 and not r.yards,"partial local projections must choose nearest among all")
+ IsInInstance=function()error("restricted")end;assert(not F.nearest(ctx,"arrow"))
  ctx.faction="Horde";assert(not F.nearest(ctx,"arrow"));ctx.faction="Alliance"
  IsInInstance=function()return true end;assert(not F.nearest(ctx,"arrow"))
  IsInInstance=function()return false end
@@ -245,6 +254,16 @@ do
  assert(ok and title=="Sprint · Rang 1")
  C_SpellBook.GetSpellBookItemInfo=function()return {name=secret,subName=secret,spellID=secret} end
  assert(not T.learnMessage("Ihr habt eine neue Fähigkeit erlernt: Sprint (Rang 1).",known))
+ -- Missing item info still allows an exact link/name/subtext read; map
+ -- unlisted curated spell IDs to their canonical rank and deduplication key.
+ C_SpellBook.GetSpellBookItemInfo=function()return nil end
+ C_SpellBook.GetSpellBookItemName=function()return "Beißen"," Rang 4 " end
+ C_SpellBook.GetSpellBookItemType=function()return 1,42,987654 end
+ ok,title,token=T.learnMessage("Ihr habt einen neuen Zauber erlernt: |Hspell:987654|h[Beißen]|h.",known)
+ assert(ok and title=="Beißen · Rang 4" and token=="bite:4" and known.bite[4])
+ ok,title,token=T.learnMessage("Ihr habt eine neue Fähigkeit erlernt: Beißen ( Rang  4 ).",known)
+ assert(ok and token=="bite:4")
+ assert(not T.learnMessage("Ihr habt einen neuen Zauber erlernt: |Hspell:16829|h[Kralle ( Rang  4 )]|h.",known))
  issecretvalue=nil
 end
 print("Lernmeldung: lokalisierte Systemtexte, exakte Ränge, Links, weitere Tierfähigkeiten und geheime Werte: OK")

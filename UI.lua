@@ -827,8 +827,9 @@ end
 -- This is a purely informational, mouse-transparent notification.
 local learnToast,learnTitle,learnHeading,learnAnchor
 local learnPositioning,learnDragging=false,false
-local learnPositionButton
+local learnPositionButton,learnTestButton
 local announced={}
+local learnReal,learnQueue=false,{}
 local function placeLearnToast()
  if not learnToast or learnDragging then return end
  local x,y,scale=M.alertPosition(UIParent:GetWidth(),UIParent:GetHeight(),db.learnX,db.learnY,db.learnSize)
@@ -901,19 +902,40 @@ local function playLearnSound()
  -- Do not play a louder sound than requested on older clients.
  if db.learnVolume==100 and PlaySound then pcall(PlaySound,sound) end
 end
-local function showLearnToast(title,example)
+local function presentLearnToast(title,example)
  ensureLearnToast();stopLearnPosition(false);placeLearnToast()
+ learnReal=not example
+ if learnPositionButton then learnPositionButton:SetEnabled(not learnReal) end
+ if learnTestButton then learnTestButton:SetEnabled(not learnReal) end
  setLearnText(example and "TESTMELDUNG · TIERFÄHIGKEIT" or "NEUE TIERFÄHIGKEIT GELERNT",title)
  learnToast.remaining=db.learnDuration
  learnToast:SetScript("OnUpdate",function(self,elapsed)
   self.remaining=self.remaining-elapsed
-  if self.remaining<=0 then self:SetScript("OnUpdate",nil);self:Hide() end
+  if self.remaining<=0 then
+   self:SetScript("OnUpdate",nil)
+   local nextTitle=learnReal and table.remove(learnQueue,1)
+   learnReal=false
+   if nextTitle then presentLearnToast(nextTitle,false) else
+    if learnPositionButton then learnPositionButton:SetEnabled(true) end
+    if learnTestButton then learnTestButton:SetEnabled(true) end
+    self:Hide()
+   end
+  end
  end)
  learnToast:Show();playLearnSound()
 end
+local function showLearnToast(title,example)
+ -- Keep simultaneous learning messages from replacing each other before
+ -- they can be read. A real alert always takes precedence over a demo.
+ if learnReal and learnToast and learnToast:IsShown() then
+  if not example then learnQueue[#learnQueue+1]=title end
+  return
+ end
+ presentLearnToast(title,example)
+end
 local function toggleLearnPosition()
  if learnPositioning then stopLearnPosition(true);return end
- if InCombatLockdown() then return end
+ if InCombatLockdown() or (learnReal and learnToast and learnToast:IsShown()) then return end
  ensureLearnToast();placeLearnToast()
  learnPositioning=true
  learnToast:SetScript("OnUpdate",nil)
@@ -933,7 +955,9 @@ local function learnOptions()
  b:SetScript("OnClick",function(self)
   db.learnAlert=not not self:GetChecked()
   if not db.learnAlert and learnToast then
-   stopLearnPosition(true);learnToast:SetScript("OnUpdate",nil);learnToast:Hide()
+   stopLearnPosition(true);learnReal=false;learnQueue={};learnToast:SetScript("OnUpdate",nil);learnToast:Hide()
+   if learnPositionButton then learnPositionButton:SetEnabled(true) end
+   if learnTestButton then learnTestButton:SetEnabled(true) end
   end
  end)
  local updates={}
@@ -957,9 +981,10 @@ local function learnOptions()
  control("learnSize","Meldungsgröße",174," %")
  control("learnDuration","Anzeigedauer",216," Sek.")
  label(box,"0 % = lautlos. Die Spieleinstellungen bleiben unverändert.",16,258,550)
- button(box,"Lernmeldung testen",16,298,190,function() showLearnToast("Kralle · Rang 3",true) end)
+ learnTestButton=button(box,"Lernmeldung testen",16,298,190,function() showLearnToast("Kralle · Rang 3",true) end)
  learnPositionButton=button(box,"Position verschieben",215,298,190,toggleLearnPosition)
  label(box,"Vorschau mit linker Maustaste ziehen, dann Position speichern.",16,339,550)
+ label(box,"Echte Lernmeldungen haben Vorrang vor der Vorschau.",16,414,550)
  button(box,"Position zurücksetzen",16,375,190,function()
   stopLearnDrag();db.learnX,db.learnY=.5,.86;placeLearnToast()
  end)
