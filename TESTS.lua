@@ -63,6 +63,12 @@ for _,row in ipairs(D.trainer) do
  assert(x and y and label==row.name and not isArea)
 end
 assert(M.mapLocation(D.unlockDwarf)==.458)
+assert(M.zone(2482)==198 and M.zone(2548)==-55)
+for _,row in ipairs(D.beasts) do
+ local x,y,label,isArea=M.mapLocation(row)
+ assert(x and y and label and isArea and D.mapAliases[row.zone],row.name.." fehlt ein Suchpunkt oder eine Karten-ID")
+end
+
 for name,byZone in pairs(D.searchAreas) do
  for zone,pos in pairs(byZone) do
   local found

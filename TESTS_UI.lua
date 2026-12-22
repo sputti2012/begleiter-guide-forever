@@ -280,10 +280,12 @@ for _,w in ipairs(frames) do
  if w.text=="Karte" and w.shown and w.parent==panel then locationMaps[#locationMaps+1]=w end
 end
 assert(#locationMaps==3 and not find("Button","Gebietskarte öffnen",panel))
-click(locationMaps[1]);assert(mapID==1432 and not pin.shown)
-assert(find("FontString","Gebiet: Loch Modan · keine verifizierte Position hinterlegt.",panel))
-click(locationMaps[2]);assert(mapID==1439 and not pin.shown)
-assert(find("FontString","Gebiet: Dunkelküste · keine verifizierte Position hinterlegt.",panel))
+click(locationMaps[1]);assert(mapID==1432 and pin.shown)
+assert(pin.caption.text=="Black Bear Patriarch" and math.abs(pin.point[4]-353)<1e-8 and math.abs(pin.point[5]+148)<1e-8)
+assert(find("FontString","Suchgebiet: Black Bear Patriarch · 70,6 / 37,0",panel))
+click(locationMaps[2]);assert(mapID==1439 and pin.shown)
+assert(pin.caption.text=="Ghost Saber · Katzenfigurinen" and math.abs(pin.point[4]-306)<1e-8 and math.abs(pin.point[5]+86.4)<1e-8)
+assert(find("FontString","Suchgebiet: Ghost Saber · Katzenfigurinen · 61,2 / 21,6",panel))
 click(locationMaps[3]);assert(mapID==1453 and pin.shown)
 assert(find("FontString","Tiertrainer",panel) and find("FontString","Kartenmarker: Karrina Mekenda · 67,4 / 36,8",panel))
 function InCombatLockdown() return true end

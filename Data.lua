@@ -30,12 +30,13 @@ D.zone[-55]={"Flusslande","Riverglades",4} -- Internal ID, not a Blizzard map ID
 D.zoneNames={
  [84]={"Stadt Sturmwind","Stormwind","City of Stormwind"},
  [87]={"Iron Forge","Stadt Eisenschmiede"},
+ [198]={"Mount Hyjal","Berg Hyjal"},
  [-55]={"Die Flusslande","The Riverglades"},
 }
 D.mapAliases={[14]=1417,[15]=1418,[17]=1419,[22]=1422,[25]=1424,[26]=1425,[27]=1426,
  [37]=1429,[47]=1431,[48]=1432,[49]=1433,[50]=1434,[51]=1435,[52]=1436,[56]=1437,
  [62]=1439,[63]=1440,[66]=1443,[69]=1444,[70]=1445,[71]=1446,[77]=1448,[83]=1452,
- [84]=1453,[87]=1455}
+ [84]=1453,[87]=1455,[198]=2482,[-55]=2548}
 D.unlockDwarf={name="Grif Wildheart",zone=27,where="Kharanos · Jägerquest ab Stufe 10",x=.458,y=.530}
 D.trainer = {
  {name="Peria Lamenur",zone=27,where="Kharanos · 46,7 / 54,0",x=.467,y=.540},
@@ -115,9 +116,53 @@ D.beasts = {
  beast("Elder Shardtooth","bear",57,58,83,{claw=8}),
 }
 
--- Read as search areas, not exact or currently occupied spawns.
+-- One independently selected search point per curated creature and zone.
+-- See docs/fundorte.md for the Forever references. These are not live spawns.
 D.searchAreas={
- ["Küstenkriecher"]={[52]={.32,.81,"Südwestküste"}},
- ["Wood Lurker"]={[48]={.758,.38,"Östliches Seeufer"}},
- ["Green Recluse"]={[47]={.68,.23,"Nordöstlicher Dämmerwald"}},
+ ["Eisklauenbär"]={[27]={0.621,0.54,"Eisklauenbär"}},
+ ["Winterwolf"]={[27]={0.512,0.44,"Winterwolf"}},
+ ["Gray Forest Wolf"]={[37]={0.593,0.698,"Gray Forest Wolf"}},
+ ["Junger Waldbär"]={[37]={0.434,0.661,"Junger Waldbär"}},
+ ["Ghostfang"]={[27]={0.82,0.55,"Ghostfang (selten)"}},
+ ["Mangeclaw"]={[27]={0.797,0.363,"Mangeclaw"}},
+ ["Distelbär"]={[62]={0.374,0.497,"Distelbär"}},
+ ["Black Bear Patriarch"]={[48]={0.706,0.37,"Black Bear Patriarch"}},
+ ["Küstenkriecher"]={[52]={0.32,0.81,"Südwestküste"}},
+ ["Ghost Saber"]={[62]={0.612,0.216,"Ghost Saber · Katzenfigurinen"}},
+ ["Elder Ashenvale Bear"]={[63]={0.702,0.547,"Elder Ashenvale Bear"}},
+ ["Mondpirscher"]={[62]={0.376,0.688,"Mondpirscher"}},
+ ["Starving Mountain Lion"]={[25]={0.554,0.26,"Starving Mountain Lion"}},
+ ["Prowler"]={[37]={0.724,0.668,"Prowler"}},
+ ["Forest Lurker"]={[48]={0.261,0.189,"Forest Lurker"}},
+ ["Kojote"]={[52]={0.422,0.304,"Kojote"}},
+ ["Wood Lurker"]={[48]={0.758,0.38,"Östliches Seeufer"}},
+ ["Greater Tarantula"]={[49]={0.449,0.418,"Greater Tarantula"}},
+ ["Green Recluse"]={[47]={0.68,0.23,"Nordöstlicher Dämmerwald"}},
+ ["Black Ravager"]={[47]={0.675,0.355,"Black Ravager"}},
+ ["Giant Wetlands Crocolisk"]={[56]={0.171,0.273,"Giant Wetlands Crocolisk"}},
+ ["Ghostpaw Alpha"]={[63]={0.678,0.713,"Ghostpaw Alpha"}},
+ ["Giant Ashenvale Bear"]={[63]={0.927,0.561,"Giant Ashenvale Bear"}},
+ ["Young Stranglethorn Tiger"]={[50]={0.324,0.132,"Young Stranglethorn Tiger"}},
+ ["Scorpashi Lasher"]={[66]={0.589,0.442,"Scorpashi Lasher"}},
+ ["Giant Plains Creeper"]={[14]={0.477,0.399,"Giant Plains Creeper"}},
+ ["Crag Coyote"]={[15]={0.553,0.193,"Crag Coyote"}},
+ ["Drywallow Crocolisk"]={[70]={0.407,0.275,"Drywallow Crocolisk"}},
+ ["Ridge Stalker"]={[15]={0.665,0.364,"Ridge Stalker"}},
+ ["Low Plains Buzzard"]={[-55]={0.64,0.478,"Low Plains Buzzard"}},
+ ["Scorpid Hunter"]={[71]={0.584,0.254,"Scorpid Hunter"}},
+ ["Silt Crawler"]={[51]={0.74,0.039,"Silt Crawler"}},
+ ["Drywallow Daggermaw"]={[70]={0.385,0.7,"Drywallow Daggermaw"}},
+ ["Longtooth Runner"]={[69]={0.676,0.474,"Longtooth Runner"}},
+ ["Ridge Stalker Patriarch"]={[15]={0.26,0.64,"Ridge Stalker Patriarch"}},
+ ["Ironfur Bear"]={[69]={0.588,0.612,"Ironfur Bear"}},
+ ["King Bangalash"]={[50]={0.374,0.358,"King Bangalash (Elite)"}},
+ ["Ironfur Patriarch"]={[69]={0.478,0.254,"Ironfur Patriarch"}},
+ ["Angerclaw Mauler"]={[77]={0.426,0.651,"Angerclaw Mauler"}},
+ ["Saltwater Snapjaw"]={[26]={0.748,0.632,"Saltwater Snapjaw"}},
+ ["Felpaw Ravager"]={[77]={0.512,0.147,"Felpaw Ravager"}},
+ ["Diseased Wolf"]={[22]={0.458,0.465,"Diseased Wolf"}},
+ ["Frostsaber Cub"]={[83]={0.539,0.118,"Frostsaber Cub"}},
+ ["Diseased Grizzly"]={[22]={0.517,0.557,"Diseased Grizzly"}},
+ ["Ghostfang Alpha"]={[198]={0.27,0.43,"Ghostfang Alpha"}},
+ ["Elder Shardtooth"]={[83]={0.624,0.526,"Elder Shardtooth"}},
 }
