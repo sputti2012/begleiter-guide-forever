@@ -5,6 +5,19 @@ function M.scale(n)
  if type(n)~="number" or n~=n then return 100 end
  return math.max(85,math.min(140,math.floor(n/5+.5)*5))
 end
+-- Separate character settings for the learning notification.
+M.alertLimits={learnVolume={0,100,10,100},learnSize={60,180,10,100},learnDuration={2,20,1,7}}
+function M.alertValue(key,n)
+ local l=M.alertLimits[key]
+ if type(n)~="number" or n~=n or math.abs(n)==math.huge then return l[4] end
+ return math.max(l[1],math.min(l[2],math.floor(n/l[3]+.5)*l[3]))
+end
+function M.alertPosition(w,h,x,y,percent)
+ if w<=0 or h<=0 then return end
+ local scale=math.min(M.alertValue("learnSize",percent)/100,math.max(1,w-20)/440,math.max(1,h-20)/96)
+ local px,py=M.placement(w,h,440*scale,96*scale,x,y)
+ return px,py,scale
+end
 function M.fraction(n)
  if type(n)~="number" or n~=n then return .5 end
  return math.max(0,math.min(1,n))

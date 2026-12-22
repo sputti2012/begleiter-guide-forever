@@ -80,10 +80,11 @@ Enum={SpellBookSpellBank={Pet=1}}
 C_SpellBook={HasPetSpells=function() return 1 end,GetSpellBookItemInfo=function(i,b)
  assert(i==1 and b==1);return {name="Kralle",subName="Rang 2"}
 end}
-local opts,openedCategory
+local opts,openedCategory,learnOpts
 SlashCmdList={}
 Settings={RegisterCanvasLayoutCategory=function(box) opts=box;return {GetID=function()return 1 end} end,
- RegisterAddOnCategory=function() end,OpenToCategory=function(id)assert(id==1);openedCategory=id end}
+ RegisterCanvasLayoutSubcategory=function(category,box,name)assert(category:GetID()==1 and name=="Lernmeldung");learnOpts=box;return {GetID=function()return 2 end} end,
+ RegisterAddOnCategory=function() end,OpenToCategory=function(id)assert(id==1 or id==2);openedCategory=id end}
 
 local function load(db)
  frames={};BegleiterGuideDB=db
@@ -821,9 +822,11 @@ print("Munition-UI: Händler, Waffenwechsel, manuelle Wahl, Kartenmarker, Entfer
 -- from tame/swap/manual notes/scan alone triggers it; duplicate chat is quiet.
 do
  class="HUNTER"
- local sounds=0
+ local sounds,volume=0,nil
  SOUNDKIT={IG_QUEST_LIST_COMPLETE=878}
- function PlaySound(id)assert(id==878);sounds=sounds+1;return true end
+ function PlaySound()error("Do not bypass per-alert volume") end
+ C_Sound={PlaySoundWithOptions=function(p)assert(p.soundKitID==878 and p.forceNoDuplicates);sounds=sounds+1;volume=p.volumeOverride;return true end}
+ function SetCVar()error("Never change global sound settings")end
  ERR_LEARN_SPELL_S="Ihr habt einen neuen Zauber erlernt: %s."
  local events=load({})
  local function event(name,arg)events.s.OnEvent(events,name,arg)end
@@ -842,19 +845,20 @@ do
  local popup=toast();assert(popup and popup.shown and popup.parent==UIParent)
  assert(find("FontString","NEUE TIERFÄHIGKEIT GELERNT",popup))
  assert(find("FontString","Kralle · Rang 3",popup))
- assert(sounds==1 and BegleiterGuideDB.hunterRanks.claw[3])
+ assert(sounds==1 and volume==1 and BegleiterGuideDB.hunterRanks.claw[3])
  message("Ihr habt einen neuen Zauber erlernt: Kralle (Rang 3).")
  assert(sounds==1)
  popup.s.OnUpdate(popup,7);assert(not popup.shown and not popup.s.OnUpdate)
  function InCombatLockdown()return false end
  local toggle
  for _,w in ipairs(frames) do
-  if w.kind=="CheckButton" and w.parent==opts and w.point and w.point[3]==-503 then toggle=w end
+  if w.kind=="CheckButton" and w.parent==learnOpts then toggle=w end
  end
  assert(toggle);toggle:SetChecked(false);toggle.s.OnClick(toggle)
  message("Ihr habt einen neuen Zauber erlernt: Beißen (Rang 3).")
  assert(not popup.shown and sounds==1 and BegleiterGuideDB.hunterRanks.bite[3])
- click(find("Button","Lernmeldung testen",opts))
+ click(find("Button","Lernmeldung einstellen",opts));assert(openedCategory==2)
+ click(find("Button","Lernmeldung testen",learnOpts))
  assert(popup.shown and sounds==2 and find("FontString","TESTMELDUNG · TIERFÄHIGKEIT",popup))
  popup.s.OnUpdate(popup,7)
  toggle:SetChecked(true);toggle.s.OnClick(toggle)
@@ -862,7 +866,44 @@ do
  click(find("Button","Vorschau testen",opts))
  message("Ihr habt einen neuen Zauber erlernt: Kralle (Rang 4).")
  assert(popup.shown and sounds==3 and BegleiterGuideDB.hunterRanks.claw[4])
+ -- The three value controls are independent of normal window/font scaling.
+ local function controlAt(text,y)
+  for _,w in ipairs(frames) do
+   if w.parent==learnOpts and w.text==text and w.point and w.point[3]==-y then return w end
+  end
+ end
+ local db=BegleiterGuideDB
+ click(controlAt("−",132));click(controlAt("−",132));assert(db.learnVolume==80)
+ click(controlAt("+",174));click(controlAt("+",174));assert(db.learnSize==120 and popup.scale==1.2)
+ click(controlAt("+",216));click(controlAt("+",216));assert(db.learnDuration==9)
+ assert(db.window==100 and db.text==100)
+ click(find("Button","Lernmeldung testen",learnOpts));assert(sounds==4 and volume==.8 and popup.remaining==9)
+ popup.s.OnUpdate(popup,7);assert(popup.shown);popup.s.OnUpdate(popup,2);assert(not popup.shown)
+ for i=1,8 do click(controlAt("−",132)) end
+ assert(db.learnVolume==0 and not controlAt("−",132).enabled)
+ click(find("Button","Lernmeldung testen",learnOpts));assert(sounds==4 and popup.shown)
+ -- A persistent, draggable test is not a real announcement.
+ click(find("Button","Position verschieben",learnOpts));assert(popup.movable and not popup.s.OnUpdate)
+ popup.s.OnDragStart(popup);assert(popup.moving)
+ popup.x,popup.y=1400/1.2,400/1.2
+ popup.s.OnDragStop(popup);assert(not popup.moving and math.abs(db.learnX-1400/1920)<1e-8 and math.abs(db.learnY-400/1080)<1e-8)
+ click(find("Button","Position speichern",learnOpts));assert(not popup.shown and not popup.movable)
+ local x,y=db.learnX,db.learnY
+ events=load(db);assert(BegleiterGuideDB.learnVolume==0 and BegleiterGuideDB.learnSize==120 and BegleiterGuideDB.learnDuration==9)
+ assert(BegleiterGuideDB.learnX==x and BegleiterGuideDB.learnY==y)
+ click(find("Button","Position verschieben",learnOpts));popup=toast();assert(popup.shown and popup.scale==1.2)
+ local anchor=popup.point[2];assert(math.abs(anchor.point[4]-1400)<1e-8 and math.abs(anchor.point[5]-400)<1e-8)
+ -- Resolution changes clamp the whole notification to the screen.
+ UIParent:SetSize(400,200);event("DISPLAY_SIZE_CHANGED")
+ assert(popup.scale<1 and anchor.point[4]+440*popup.scale/2<=400+1e-6 and anchor.point[5]-96*popup.scale/2>=-1e-6)
+ UIParent:SetSize(1920,1080);event("DISPLAY_SIZE_CHANGED")
+ event("PLAYER_REGEN_DISABLED");assert(not popup.shown and not popup.movable)
+ click(find("Button","Position verschieben",learnOpts));assert(popup.shown)
+ learnOpts:Hide();assert(not popup.shown and not popup.movable)
+ learnOpts:Show();click(find("Button","Alles zurücksetzen",learnOpts))
+ assert(db.learnVolume==100 and db.learnSize==100 and db.learnDuration==7 and db.learnX==.5 and db.learnY==.86)
+ -- Non-hunters don't receive the configuration link or alert.
  class="WARRIOR";events=load({});event("CHAT_MSG_SYSTEM","Ihr habt einen neuen Zauber erlernt: Kralle (Rang 3).")
- assert(not toast() and sounds==3 and not find("Button","Lernmeldung testen",opts))
+ assert(not toast() and sounds==4 and not find("Button","Lernmeldung einstellen",opts))
 end
 print("Lernmeldung: geschlossener Guide, Kampf, Ton, sieben Sekunden, Testknopf, Deaktivierung und Duplikate: OK")

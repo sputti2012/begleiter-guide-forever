@@ -825,43 +825,153 @@ local function build()
 end
 -- Independent of the guide, including while fighting with a newly tamed pet.
 -- This is a purely informational, mouse-transparent notification.
-local learnToast,learnTitle,learnHeading
+local learnToast,learnTitle,learnHeading,learnAnchor
+local learnPositioning,learnDragging=false,false
+local learnPositionButton
 local announced={}
-local function showLearnToast(title,example)
- if not learnToast then
-  local w,h=440,96
-  local f=CreateFrame("Frame","BegleiterGuideLearnToast",UIParent)
-  f:SetSize(w,h);f:SetFrameStrata("TOOLTIP");f:SetFrameLevel(50)
-  f:EnableMouse(false);f:SetClampedToScreen(true)
-  T.box(f,0,0,w,h,9,C.panel,C.greenBorder,1)
-  T.box(f,14,20,56,56,8,C.green,C.greenBorder,1)
-  T.paw(f,27,33,30,C.greenText)
-  learnHeading=label(f,"",84,13,342)
-  setGuideFont(learnHeading,T.bold,12);learnHeading:SetTextColor(unpack(C.greenText))
-  learnTitle=label(f,"",84,33,342)
-  learnTitle:SetTextColor(unpack(C.gold))
-  local sub=label(f,"Jetzt in der Wildtierausbildung verfügbar.",84,65,342)
-  setGuideFont(sub,T.regular,12);sub:SetTextColor(unpack(C.text))
-  f:Hide();learnToast=f
- end
- local scale=math.min(1,math.max(.25,(UIParent:GetWidth()-20)/440))
+local function placeLearnToast()
+ if not learnToast or learnDragging then return end
+ local x,y,scale=M.alertPosition(UIParent:GetWidth(),UIParent:GetHeight(),db.learnX,db.learnY,db.learnSize)
+ if not x then return end
  learnToast:SetScale(scale)
- learnToast:ClearAllPoints();learnToast:SetPoint("TOP",UIParent,"TOP",0,-100)
- learnHeading:SetText(example and "TESTMELDUNG · TIERFÄHIGKEIT" or "NEUE TIERFÄHIGKEIT GELERNT")
+ learnAnchor:ClearAllPoints();learnAnchor:SetPoint("CENTER",UIParent,"BOTTOMLEFT",x,y)
+ learnToast:ClearAllPoints();learnToast:SetPoint("CENTER",learnAnchor,"CENTER")
+end
+local function stopLearnDrag()
+ if not learnDragging then return end
+ learnToast:StopMovingOrSizing();learnDragging=false
+ local x,y=learnToast:GetCenter()
+ local w,h=UIParent:GetWidth(),UIParent:GetHeight()
+ if x and y and w>0 and h>0 then
+  local s=learnToast:GetEffectiveScale()/UIParent:GetEffectiveScale()
+  db.learnX=M.fraction((x*s-(UIParent:GetLeft() or 0))/w)
+  db.learnY=M.fraction((y*s-(UIParent:GetBottom() or 0))/h)
+ end
+ placeLearnToast()
+end
+local function stopLearnPosition(hide)
+ if not learnPositioning then return end
+ stopLearnDrag();learnPositioning=false
+ learnToast:EnableMouse(false);learnToast:SetMovable(false)
+ if learnPositionButton then learnPositionButton:SetText("Position verschieben") end
+ if hide then learnToast:SetScript("OnUpdate",nil);learnToast:Hide() end
+end
+local function ensureLearnToast()
+ if learnToast then return end
+ local w,h=440,96
+ local f=CreateFrame("Frame","BegleiterGuideLearnToast",UIParent)
+ f:SetSize(w,h);f:SetFrameStrata("TOOLTIP");f:SetFrameLevel(50)
+ f:EnableMouse(false);f:SetClampedToScreen(true);f:SetMovable(false)
+ learnAnchor=CreateFrame("Frame",nil,UIParent);learnAnchor:SetSize(1,1)
+ T.box(f,0,0,w,h,9,C.panel,C.greenBorder,1)
+ T.box(f,14,20,56,56,8,C.green,C.greenBorder,1)
+ T.paw(f,27,33,30,C.greenText)
+ learnHeading=label(f,"",84,13,342)
+ setGuideFont(learnHeading,T.bold,12);learnHeading:SetTextColor(unpack(C.greenText))
+ learnTitle=label(f,"",84,33,342)
+ learnTitle:SetTextColor(unpack(C.gold))
+ local sub=label(f,"Jetzt in der Wildtierausbildung verfügbar.",84,65,342)
+ setGuideFont(sub,T.regular,12);sub:SetTextColor(unpack(C.text))
+ f:RegisterForDrag("LeftButton")
+ f:SetScript("OnDragStart",function(self)
+  if learnPositioning and not InCombatLockdown() then learnDragging=true;self:StartMoving() end
+ end)
+ f:SetScript("OnDragStop",stopLearnDrag)
+ f:SetScript("OnHide",function() stopLearnPosition(false) end)
+ f:Hide();learnToast=f
+end
+local function setLearnText(heading,title)
+ learnHeading:SetText(heading)
  learnTitle:SetText(title);setGuideFont(learnTitle,T.bold,23)
  local measure=learnTitle.GetUnboundedStringWidth or learnTitle.GetStringWidth
  local measured=measure and measure(learnTitle)
  if type(measured)=="number" and measured>342 then
   setGuideFont(learnTitle,T.bold,math.max(9,23*342/measured))
  end
- learnToast.remaining=7
+end
+local function playLearnSound()
+ local sound=SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_COMPLETE
+ if not sound or db.learnVolume<=0 then return end
+ -- Official Forever API, also used by Blizzard's Combat Audio Alerts:
+ -- override only this sound's volume on a 0..1 scale, never a global CVar.
+ if C_Sound and C_Sound.PlaySoundWithOptions then
+  local ok=pcall(C_Sound.PlaySoundWithOptions,{soundKitID=sound,volumeOverride=db.learnVolume/100,forceNoDuplicates=true})
+  if ok then return end
+ end
+ -- Do not play a louder sound than requested on older clients.
+ if db.learnVolume==100 and PlaySound then pcall(PlaySound,sound) end
+end
+local function showLearnToast(title,example)
+ ensureLearnToast();stopLearnPosition(false);placeLearnToast()
+ setLearnText(example and "TESTMELDUNG · TIERFÄHIGKEIT" or "NEUE TIERFÄHIGKEIT GELERNT",title)
+ learnToast.remaining=db.learnDuration
  learnToast:SetScript("OnUpdate",function(self,elapsed)
   self.remaining=self.remaining-elapsed
   if self.remaining<=0 then self:SetScript("OnUpdate",nil);self:Hide() end
  end)
- learnToast:Show()
- local sound=SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_COMPLETE
- if sound and PlaySound then pcall(PlaySound,sound) end
+ learnToast:Show();playLearnSound()
+end
+local function toggleLearnPosition()
+ if learnPositioning then stopLearnPosition(true);return end
+ if InCombatLockdown() then return end
+ ensureLearnToast();placeLearnToast()
+ learnPositioning=true
+ learnToast:SetScript("OnUpdate",nil)
+ setLearnText("POSITION · MIT DER MAUS ZIEHEN","Kralle · Rang 3")
+ learnToast:SetMovable(true);learnToast:EnableMouse(true);learnToast:Show()
+ if learnPositionButton then learnPositionButton:SetText("Position speichern") end
+end
+local function learnOptions()
+ local box=CreateFrame("Frame")
+ label(box,"Lernmeldung",16,16,450,"GameFontNormalHuge")
+ label(box,"Nur bei eindeutig erlernten Tierfähigkeiten.",16,49,550)
+ local b=CreateFrame("CheckButton",nil,box,"UICheckButtonTemplate")
+ b:SetPoint("TOPLEFT",12,-82)
+ label(box,"Lernmeldung aktivieren",51,90,430):SetTextColor(1,1,1)
+ b:SetChecked(db.learnAlert)
+ b:SetScript("OnShow",function(self) self:SetChecked(db.learnAlert) end)
+ b:SetScript("OnClick",function(self)
+  db.learnAlert=not not self:GetChecked()
+  if not db.learnAlert and learnToast then
+   stopLearnPosition(true);learnToast:SetScript("OnUpdate",nil);learnToast:Hide()
+  end
+ end)
+ local updates={}
+ local function control(key,title,y,suffix)
+  local limits=M.alertLimits[key]
+  label(box,title,16,y+7,185,"GameFontNormal")
+  local v=label(box,"",239,y+7,76);v:SetJustifyH("CENTER")
+  local minus,plus
+  local function update()
+   v:SetText(db[key]..suffix);minus:SetEnabled(db[key]>limits[1]);plus:SetEnabled(db[key]<limits[2])
+  end
+  local function move(n)
+   db[key]=M.alertValue(key,db[key]+n);update()
+   if key=="learnSize" then placeLearnToast() end
+  end
+  minus=button(box,"−",200,y,34,function() move(-limits[3]) end)
+  plus=button(box,"+",319,y,34,function() move(limits[3]) end)
+  updates[#updates+1]=update;update()
+ end
+ control("learnVolume","Lautstärke",132," %")
+ control("learnSize","Meldungsgröße",174," %")
+ control("learnDuration","Anzeigedauer",216," Sek.")
+ label(box,"0 % = lautlos. Die Spieleinstellungen bleiben unverändert.",16,258,550)
+ button(box,"Lernmeldung testen",16,298,190,function() showLearnToast("Kralle · Rang 3",true) end)
+ learnPositionButton=button(box,"Position verschieben",215,298,190,toggleLearnPosition)
+ label(box,"Vorschau mit linker Maustaste ziehen, dann Position speichern.",16,339,550)
+ button(box,"Position zurücksetzen",16,375,190,function()
+  stopLearnDrag();db.learnX,db.learnY=.5,.86;placeLearnToast()
+ end)
+ button(box,"Alles zurücksetzen",215,375,190,function()
+  stopLearnDrag()
+  for key,limits in pairs(M.alertLimits) do db[key]=limits[4] end
+  db.learnX,db.learnY=.5,.86;db.learnAlert=true;b:SetChecked(true)
+  for _,update in ipairs(updates) do update() end
+  placeLearnToast()
+ end)
+ box:SetScript("OnHide",function() stopLearnPosition(true) end)
+ return box
 end
 local function options()
  if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
@@ -911,13 +1021,20 @@ local function options()
  label(box,"Schublade für Addon-Buttons deaktivieren, danach /reload.",16,415,550)
  label(box,"Chatbefehle: "..OPTIONS_COMMAND.." oder "..OPTIONS_SHORT_COMMAND,16,452,550,"GameFontNormal")
  label(box,"Öffnen dieses Menü direkt.",16,474,550)
- if hunter then
-  toggle("learnAlert","Lernmeldung mit Signalton anzeigen",503,function()
-   if not db.learnAlert and learnToast then learnToast:SetScript("OnUpdate",nil);learnToast:Hide() end
-  end)
-  button(box,"Lernmeldung testen",344,78,190,function() showLearnToast("Kralle · Rang 3",true) end)
- end
  category=Settings.RegisterCanvasLayoutCategory(box,"Begleiter-Guide");Settings.RegisterAddOnCategory(category)
+ if hunter then
+  local child=learnOptions()
+  local learnCategory
+  if Settings.RegisterCanvasLayoutSubcategory then
+   learnCategory=Settings.RegisterCanvasLayoutSubcategory(category,child,"Lernmeldung")
+  else
+   learnCategory=Settings.RegisterCanvasLayoutCategory(child,"Begleiter-Guide: Lernmeldung")
+   Settings.RegisterAddOnCategory(learnCategory)
+  end
+  button(box,"Lernmeldung einstellen",344,78,190,function()
+   if Settings.OpenToCategory and learnCategory then Settings.OpenToCategory(learnCategory:GetID()) end
+  end)
+ end
 end
 local f=CreateFrame("Frame")
 f:RegisterEvent("PLAYER_LOGIN")
@@ -933,6 +1050,9 @@ f:SetScript("OnEvent",function(self,event,unit)
   db.window,db.text=M.scale(db.window),M.scale(db.text)
   db.x,db.y=M.fraction(db.x),M.fraction(db.y)
   db.minimap=db.minimap~=false;db.locked=db.locked==true;db.learnAlert=db.learnAlert~=false
+  for key in pairs(M.alertLimits) do db[key]=M.alertValue(key,db[key]) end
+  db.learnX=M.fraction(db.learnX)
+  db.learnY=M.fraction(type(db.learnY)=="number" and db.learnY==db.learnY and db.learnY or .86)
   build();options()
   if SlashCmdList then
    SLASH_BEGLEITERGUIDEOPTIONS1=OPTIONS_COMMAND
@@ -948,7 +1068,8 @@ f:SetScript("OnEvent",function(self,event,unit)
   end
   for _,name in ipairs({"PLAYER_LEVEL_UP","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","PLAYER_EQUIPMENT_CHANGED","UNIT_PET","UNIT_LEVEL",
                           "SPELLS_CHANGED","SPELL_TEXT_UPDATE","TRAINER_SHOW","TRAINER_UPDATE","TRAINER_CLOSED","CHAT_MSG_SYSTEM","UNIT_PET_TRAINING_POINTS","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED"}) do self:RegisterEvent(name) end
- elseif event=="DISPLAY_SIZE_CHANGED" or event=="UI_SCALE_CHANGED" then apply()
+ elseif event=="DISPLAY_SIZE_CHANGED" or event=="UI_SCALE_CHANGED" then apply();placeLearnToast()
+ elseif event=="PLAYER_REGEN_DISABLED" then stopLearnPosition(true);refresh()
  elseif event=="TRAINER_SHOW" then
   trainingEpoch=trainingEpoch+1
   local epoch=trainingEpoch

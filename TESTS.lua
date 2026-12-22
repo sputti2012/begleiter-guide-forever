@@ -248,3 +248,12 @@ do
  issecretvalue=nil
 end
 print("Lernmeldung: lokalisierte Systemtexte, exakte Ränge, Links, weitere Tierfähigkeiten und geheime Werte: OK")
+assert(M.alertValue("learnVolume",-10)==0 and M.alertValue("learnVolume",300)==100)
+assert(M.alertValue("learnSize",0/0)==100 and M.alertValue("learnSize",math.huge)==100)
+assert(M.alertValue("learnDuration",nil)==7 and M.alertValue("learnDuration",99)==20)
+assert(M.alertValue("learnDuration",-3)==2 and M.alertValue("learnSize",65)==70)
+local x,y,scale=M.alertPosition(1920,1080,1,0,180)
+assert(math.abs(x+440*scale/2-1920)<1e-8 and math.abs(y-96*scale/2)<1e-8)
+x,y,scale=M.alertPosition(320,180,0,1,180)
+assert(scale<1 and x>=440*scale/2 and y+96*scale/2<=180+1e-8)
+print("Lernmeldung: begrenzte Werte und Bildschirmposition: OK")
