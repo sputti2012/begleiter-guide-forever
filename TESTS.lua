@@ -109,6 +109,8 @@ assert(T.learnMessage("Ihr habt einen neuen Zauber erlernt: Beißen (Rang 3).",k
 assert(not T.learnMessage("Euer Begleiter hat Kralle (Rang 4) erlernt.",known))
 assert(not T.learnMessage("Ihr habt einen neuen Zauber erlernt: Knurren.",known))
 assert(T.learnMessage("Ihr habt einen neuen Zauber erlernt: |Hspell:14918|h[Knurren]|h.",known) and known.growl[4])
+assert(not T.learnMessage("Ihr habt einen neuen Zauber erlernt: |Hspell:14919|h[Knurren (Rang 2)]|h.",known))
+assert(not known.growl[5] and not known.growl[2])
 check.petLevel=60;assert(not M.nextUpgrade(check))
 print("Exakte Jäger-Ränge, eindeutige Lernmeldungen und nächstes Upgrade: OK")
 
@@ -123,3 +125,31 @@ for _,family in ipairs({"cat","bear","wolf","boar","spider","turtle","owl","crab
  end
 end
 print("Nächstes Upgrade für alle unterstützten Familien und Level: OK")
+
+-- Cost data may not survive a missing spellbook, a temporary empty trainer,
+-- or contradictory duplicate service entries. Positive rank knowledge does.
+do
+ local c={pet="Gringer",family="cat",petLevel=21,petBookReadable=true,petRanks={claw=2}}
+ local rows={{"Kralle","available","Rang 3",12}}
+ Enum={TrainerType={Pet=2}}
+ ClassTrainerFrame={IsShown=function()return true end}
+ C_Trainer={GetTrainerType=function()return 2 end}
+ function GetNumTrainerServices()return #rows end
+ function GetTrainerServiceInfo(i)local r=rows[i];return r[1],r[2],nil,16,r[3] end
+ function GetTrainerServiceCost(i)return rows[i][4] end
+ local k={}
+ assert(T.scan(c,k) and k.claw[3])
+ local costs,states=T.currentCosts(c)
+ assert(costs.claw[3]==12 and states.claw[3]=="available")
+ c.petBookReadable=false;assert(not T.currentCosts(c))
+ c.petBookReadable=true;assert(not T.currentCosts(c),"old snapshot must not reappear")
+ assert(T.scan(c,k));rows={}
+ assert(not T.scan(c,k) and not T.currentCosts(c) and k.claw[3])
+ rows={{"Kralle","available","Rang 3",12},{"Kralle","available","Rang 3",1}}
+ assert(T.scan(c,k))
+ costs,states=T.currentCosts(c)
+ assert(costs.claw[3]==nil and states.claw[3]=="conflict")
+ rows={{"Kralle","available","Rang 3",12.5}}
+ assert(T.scan(c,k));costs=T.currentCosts(c);assert(costs.claw[3]==nil)
+end
+print("Kostensicherheit: leere, widersprüchliche und vorübergehend unlesbare Daten: OK")

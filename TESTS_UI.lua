@@ -102,7 +102,10 @@ click(mini)
 local panel=find("Frame",nil,UIParent);assert(panel and panel.template=="BackdropTemplate")
 assert(find("FontString","Knut · Stufe 10",panel))
 click(find("Button","Tierfähigkeiten",panel))
-assert(find("FontString","Ab Tierstufe 8 · Lerntier · Im Tierzauberbuch bestätigt",panel))
+assert(find("FontString","Ab Tierstufe 8 · Lerntier · Tier hat Rang · Jäger-Lernstand offen",panel))
+local ownPetNote=find("Button","Jäger gelernt markieren",panel);assert(ownPetNote)
+click(ownPetNote);assert(BegleiterGuideDB.manual.claw==2)
+click(find("Button","Zurücksetzen",panel));assert(BegleiterGuideDB.manual.claw==nil)
 local mark=find("Button","Als gelernt markieren",panel);click(mark)
 assert(BegleiterGuideDB.manual.bite==2)
 click(find("Button","Zurücksetzen",panel))
@@ -259,19 +262,19 @@ assert(find("FontString","Ab Tierstufe 16 · Lerntier · Von dir als gelernt mar
 C_SpellBook.GetSpellBookItemInfo=function() return {name="Kralle",subName="",spellID=16829} end
 assert(f.events.SPELL_TEXT_UPDATE)
 f.s.OnEvent(f,"SPELL_TEXT_UPDATE")
-assert(find("FontString","Ab Tierstufe 16 · Lerntier · Im Tierzauberbuch bestätigt",panel))
+assert(find("FontString","Ab Tierstufe 16 · Lerntier · Tier hat Rang · Jäger-Lernstand notiert",panel))
 
 -- Check exact Bite rank with no rank string and no slot ID.
 C_SpellBook.GetSpellBookItemInfo=function() return {name="Beißen",subName=""} end
 C_SpellBook.GetSpellBookItemType=function() return 1,42,17256 end
 f.s.OnEvent(f,"SPELLS_CHANGED")
-assert(find("FontString","Ab Tierstufe 16 · Lerntier · Im Tierzauberbuch bestätigt",panel))
+assert(find("FontString","Ab Tierstufe 16 · Lerntier · Tier hat Rang · Jäger-Lernstand offen",panel))
 C_SpellBook.GetSpellBookItemType=nil
 C_SpellBook.IsSpellInSpellBook=function(id,bank,overrides)
  assert(bank==1 and overrides==false);return id==17256
 end
 f.s.OnEvent(f,"SPELLS_CHANGED")
-assert(find("FontString","Ab Tierstufe 16 · Lerntier · Im Tierzauberbuch bestätigt",panel))
+assert(find("FontString","Ab Tierstufe 16 · Lerntier · Tier hat Rang · Jäger-Lernstand offen",panel))
 C_SpellBook.IsSpellInSpellBook=nil
 local locations={}
 for _,w in ipairs(frames) do if w.text=="Karte" and w.shown and w.parent==panel then locations[#locations+1]=w end end
@@ -590,6 +593,12 @@ do
  local open=find("Button","Zum Tiertraining",guide);click(open)
  assert(find("FontString","Ab Tierstufe 16 · Lerntier · Jäger kennt Rang · 7 Punkte fehlen",guide))
  assert(find("FontString","Ab Tierstufe 18 · Trainer · Jäger kennt Rang · 3 Punkte nötig",guide))
+ -- Temporary loss of all trainer rows must discard the prior quoted price.
+ local savedRows=entries;entries={}
+ events.s.OnEvent(events,"TRAINER_UPDATE")
+ assert(find("FontString","Ab Tierstufe 16 · Lerntier · Jäger kennt Rang · Tiertraining prüfen",guide))
+ entries=savedRows;events.s.OnEvent(events,"TRAINER_UPDATE")
+ assert(find("FontString","Ab Tierstufe 16 · Lerntier · Jäger kennt Rang · 7 Punkte fehlen",guide))
  -- Hidden rows retain positive exact rank knowledge but no rank guessing.
  entries={{"Knurren","used",nil,20,"Rang 3",0}}
  events.s.OnEvent(events,"TRAINER_UPDATE")
@@ -598,11 +607,19 @@ do
  visible=false;events.s.OnEvent(events,"TRAINER_CLOSED")
  used=30;events.s.OnEvent(events,"UNIT_PET_TRAINING_POINTS")
  assert(find("FontString","Ausbildungspunkte: 0 frei",guide))
+ total=30.5;events.s.OnEvent(events,"UNIT_PET_TRAINING_POINTS")
+ assert(find("FontString","Ausbildungspunkte nicht lesbar",guide))
  total=nil;events.s.OnEvent(events,"UNIT_PET_TRAINING_POINTS")
  assert(find("FontString","Ausbildungspunkte nicht lesbar",guide))
  total=40;used=20;entries={{"Kralle","available",nil,16,"Rang 3",12}}
  visible=true;events.s.OnEvent(events,"TRAINER_SHOW")
  assert(find("FontString","Ab Tierstufe 16 · Lerntier · Jäger kennt Rang · 12 Punkte nötig",guide))
+ -- A readable cost does not make an unavailable service trainable.
+ entries={{"Kralle","unavailable",nil,16,"Rang 3",12}}
+ events.s.OnEvent(events,"TRAINER_UPDATE")
+ assert(find("FontString","Ab Tierstufe 16 · Lerntier · Jäger kennt Rang · Voraussetzungen prüfen",guide))
+ entries={{"Kralle","available",nil,16,"Rang 3",12}}
+ events.s.OnEvent(events,"TRAINER_UPDATE")
  visible=false;events.s.OnEvent(events,"TRAINER_CLOSED");petName="Neuer Begleiter"
  events.s.OnEvent(events,"UNIT_PET","player")
  assert(find("FontString","Ab Tierstufe 16 · Lerntier · Jäger kennt Rang · Tiertraining prüfen",guide))
@@ -612,7 +629,7 @@ do
  -- Learned status changes without reopening the guide; active spellbook wins.
  C_SpellBook.GetSpellBookItemInfo=function()return {name="Kralle",subName="Rang 3",spellID=16829} end
  events.s.OnEvent(events,"SPELLS_CHANGED")
- assert(find("FontString","Ab Tierstufe 16 · Lerntier · Im Tierzauberbuch bestätigt",guide))
+ assert(find("FontString","Ab Tierstufe 16 · Lerntier · Tier und Jäger kennen Rang",guide))
  local saved=BegleiterGuideDB;events=load(saved)
  assert(BegleiterGuideDB.hunterRanks.claw[3] and BegleiterGuideDB.hunterRanks.bite[3])
  click(find("Button","BG",UIParent));guide=find("Frame",nil,UIParent)

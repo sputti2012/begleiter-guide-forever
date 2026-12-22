@@ -85,7 +85,7 @@ local function player()
   family=pet and M.family(read("string",UnitCreatureFamily,"pet")) or nil,
   petRanks=ranks,petBookReadable=bookReadable,manual=db.manual,hunterRanks=db.hunterRanks}
  if pet then result.points=Training.points() end
- result.trainingCosts=Training.currentCosts(result)
+ result.trainingCosts,result.trainingStates=Training.currentCosts(result)
  return result
 end
 local function readTraining()
@@ -440,11 +440,19 @@ local function abilityName(p)
  return ("%s · Rang %d"):format(p.ability.de,p.rank)
 end
 local function status(p)
- if p.petConfirmed then return "Im Tierzauberbuch bestätigt" end
+ if p.petConfirmed then
+  if p.hunterKnown then return "Tier und Jäger kennen Rang" end
+  if not p.ability.trainer then
+   return p.learned and "Tier hat Rang · Jäger-Lernstand notiert" or "Tier hat Rang · Jäger-Lernstand offen"
+  end
+  return "Im Tierzauberbuch bestätigt"
+ end
  if p.hunterKnown then
   if not ctx.pet then return "Jäger kennt Rang · Begleiter rufen" end
   if p.cost~=nil and ctx.points~=nil and p.cost>ctx.points then
    return ("Jäger kennt Rang · %d Punkte fehlen"):format(p.cost-ctx.points)
+  elseif p.trainingState=="unavailable" then
+   return "Jäger kennt Rang · Voraussetzungen prüfen"
   elseif p.cost~=nil then
    return ("Jäger kennt Rang · %d Punkte nötig"):format(p.cost)
   end
@@ -478,9 +486,14 @@ local function cardData(card,p)
  end
  card.where:SetText(future and (future.name.." · "..zoneName(future.zone)) or route)
  card.status:SetText(p and status(p) or "")
- card.action.toTraining=p and p.hunterKnown and not p.petConfirmed or false
- card.action:SetText(card.action.toTraining and "Zum Tiertraining" or (isTrainer and "Trainer finden" or "Fundgebiet zeigen"))
- if card.action.toTraining then
+ local petOnly=p and p.petConfirmed and not p.hunterKnown and not p.ability.trainer
+ card.action.toTraining=p and ((p.hunterKnown and not p.petConfirmed) or petOnly) or false
+ card.action:SetText(card.action.toTraining and (petOnly and "Lernstatus prüfen" or "Zum Tiertraining") or (isTrainer and "Trainer finden" or "Fundgebiet zeigen"))
+ if petOnly then
+  card.heading:SetText("BEGLEITER HAT DEN RANG")
+  card.source:SetText("Dein Tier beherrscht diese Fähigkeit.")
+  card.where:SetText(p.learned and "Jäger-Lernstand ist von dir notiert." or "Im Tiertraining den Jäger-Lernstand prüfen.")
+ elseif card.action.toTraining then
   card.heading:SetText("BEREITS ERLERNT")
   card.source:SetText("Dein Jäger kennt diesen Rang.")
   card.where:SetText(ctx.pet and "Im Tiertraining beim Begleiter prüfen." or "Rufe deinen Begleiter.")
@@ -488,23 +501,27 @@ local function cardData(card,p)
  card.action:SetEnabled(card.action.toTraining and not preview or (not card.action.toTraining and source~=nil))
  card.action.row=source
  card.mark.skill=p
- card.mark:SetShown(p~=nil and not p.petConfirmed and not p.hunterKnown)
+ card.mark:SetShown(p~=nil and not p.hunterKnown and (not p.petConfirmed or not p.ability.trainer))
  card.mark:SetEnabled(not preview)
- card.mark:SetText(p and p.learned and "Zurücksetzen" or "Gelernt markieren")
+ card.mark:SetText(p and p.learned and "Zurücksetzen" or petOnly and "Jäger gelernt markieren" or "Gelernt markieren")
 end
 local function setCardVisible(card,value)
  for _,f in ipairs(card.parts) do f:SetShown(value) end
 end
 local function bestFor(plan,isTrainer)
- local first,missing,learned
+ local first,missing,ready,check,blocked
  for _,p in ipairs(plan) do
   if (p.ability.trainer==true)==isTrainer then
    first=first or p
-   if not p.petConfirmed and p.hunterKnown then learned=learned or p end
+   if not p.petConfirmed and p.hunterKnown then
+    if p.cost~=nil and ctx.points~=nil and p.cost<=ctx.points and p.trainingState=="available" then ready=ready or p
+    elseif (p.cost~=nil and ctx.points~=nil and p.cost>ctx.points) or p.trainingState=="unavailable" then blocked=blocked or p
+    else check=check or p end
+   end
    if not p.petConfirmed and not p.learned and not p.hunterKnown and (p.source or p.trainer) then missing=missing or p end
   end
  end
- return learned or missing or first
+ return ready or check or blocked or missing or first
 end
 toggleLearned=function(p)
  if preview or not p then return end
@@ -515,7 +532,7 @@ local function rowText(i,title,detail,p,companion)
  local row=rows[i]
  row.title:SetText(title or "");row.detail:SetText(detail or "")
  row.bg:SetShown(title~=nil and title~="")
- local marked=p and not p.petConfirmed and not p.hunterKnown
+ local marked=p and not p.hunterKnown and (not p.petConfirmed or not p.ability.trainer)
  row.mark:SetShown(marked and true or false)
  row.mark:SetEnabled(not preview)
  row.mark.skill=p
@@ -523,7 +540,7 @@ local function rowText(i,title,detail,p,companion)
  row.loc.companion=companion
  row.loc:SetShown(companion~=nil or (p~=nil and not p.hunterKnown and (p.trainer or p.source)~=nil))
  row.loc:SetEnabled(not preview)
- if marked then row.mark:SetText(p.learned and "Zurücksetzen" or "Als gelernt markieren") end
+ if marked then row.mark:SetText(p.learned and "Zurücksetzen" or p.petConfirmed and "Jäger gelernt markieren" or "Als gelernt markieren") end
 end
 refresh=function()
  if not panel then return end
@@ -786,15 +803,18 @@ f:SetScript("OnEvent",function(self,event,unit)
   local epoch=trainingEpoch
   readTraining();refresh()
   if C_Timer and C_Timer.After then
-   C_Timer.After(.2,function()
-    if epoch==trainingEpoch then readTraining();refresh() end
-   end)
+   for _,delay in ipairs({.2,.8}) do
+    C_Timer.After(delay,function()
+     if epoch==trainingEpoch then readTraining();refresh() end
+    end)
+   end
   end
  elseif event=="TRAINER_CLOSED" then
   trainingEpoch=trainingEpoch+1;refresh()
  elseif event=="CHAT_MSG_SYSTEM" then
   if hunter and not preview and Training.learnMessage(unit,db.hunterRanks) then refresh() end
- elseif event=="TRAINER_UPDATE" or event=="UNIT_PET_TRAINING_POINTS" then readTraining();refresh()
+ elseif event=="TRAINER_UPDATE" or event=="UNIT_PET_TRAINING_POINTS" or event=="PLAYER_REGEN_ENABLED"
+  or event=="SPELLS_CHANGED" or event=="SPELL_TEXT_UPDATE" then readTraining();refresh()
  elseif event=="PLAYER_ENTERING_WORLD" then Training.clearCosts();refresh()
  elseif event=="UNIT_PET" and readable(unit,"string") and (unit=="player" or unit=="pet") then
   Training.clearCosts();trainingEpoch=trainingEpoch+1;refresh()

@@ -5,7 +5,7 @@ local function readable(v,kind)
  return (not issecretvalue or not issecretvalue(v)) and type(v)==kind
 end
 local function number(v)
- return readable(v,"number") and v==v and v>=0 and v<math.huge
+ return readable(v,"number") and v==v and v>=0 and v<math.huge and v%1==0
 end
 local function read(kind,fn,...)
  if not fn then return end
@@ -41,9 +41,12 @@ local function signature(ctx)
  for _,key in ipairs(order) do s[#s+1]=tostring((ctx.petRanks or {})[key] or 0) end
  return table.concat(s,"\31")
 end
-function T.clearCosts() T.costs=nil;T.signature=nil end
+function T.clearCosts() T.costs=nil;T.states=nil;T.signature=nil end
 function T.currentCosts(ctx)
- if T.signature and T.signature==signature(ctx) then return T.costs end
+ if T.signature and T.signature==signature(ctx) then return T.costs,T.states end
+ -- Do not let an old snapshot reappear if temporarily unreadable data later
+ -- looks like the same pet. Require a fresh read of the training window.
+ T.clearCosts()
 end
 -- The client identifies the points-based Beast Training window as TrainerType.Pet.
 -- Only read the rows the player has actually opened; never flip its filters,
@@ -56,9 +59,11 @@ local function isBeastTraining()
 end
 function T.scan(ctx,known)
  if not (ctx and ctx.pet and known and isBeastTraining()) or read("boolean",InCombatLockdown) then return false end
+ -- A new scan replaces the previous snapshot even if no rows are readable.
+ T.clearCosts()
  local n=read("number",GetNumTrainerServices)
  if not number(n) or n<1 or n>1000 or not GetTrainerServiceInfo then return false end
- local costs={}
+ local costs,states={},{}
  local saw=false
  for i=1,n do
   local ok,name,state,_,level,rankText=pcall(GetTrainerServiceInfo,i)
@@ -83,15 +88,21 @@ function T.scan(ctx,known)
      -- A used row shows zero even if the upgrade had a positive cost.
      -- Keep costs only for not-yet-trained rows, for this pet and rank.
      local cost=state~="used" and read("number",GetTrainerServiceCost,i)
-     if number(cost) then
-      costs[key]=costs[key] or {};costs[key][rank]=cost
+     costs[key]=costs[key] or {}
+     states[key]=states[key] or {}
+     local old=states[key][rank]
+     if old and (old~=state or costs[key][rank]~=cost) then
+      states[key][rank]="conflict";costs[key][rank]=nil
+     else
+      states[key][rank]=state
+      if number(cost) then costs[key][rank]=cost end
      end
     end
    end
   end
  end
  if saw then
-  T.signature=signature(ctx);T.costs=T.signature and costs or nil
+  T.signature=signature(ctx);T.costs=T.signature and costs or nil;T.states=T.signature and states or nil
  end
  return saw
 end
@@ -117,7 +128,10 @@ function T.learnMessage(msg,known)
      local raw=msg:sub(#prefix+1,#msg-#suffix)
      local id=tonumber(raw:match("|Hspell:(%d+)"))
      local name=raw:gsub("|H.-|h(.-)|h","%1"):gsub("^%[",""):gsub("%]$","")
+     local explicit,explicitRank=M.spellRank(name,nil)
      local ability,rank=M.spellRank(name,nil,id)
+     -- Names with explicit ranks and linked IDs must not disagree.
+     if explicit and (explicit~=ability or explicitRank~=rank) then return false end
      if ability and D.abilities[ability].levels[rank] then
       known[ability]=known[ability] or {};known[ability][rank]=true;return true
      end

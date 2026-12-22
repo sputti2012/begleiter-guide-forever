@@ -111,6 +111,7 @@ function M.plan(ctx)
  local known=ctx.petRanks or {}
  local hunterRanks=ctx.hunterRanks or {}
  local costs=ctx.trainingCosts or {}
+ local states=ctx.trainingStates or {}
  for _,key in ipairs({"claw","bite","growl","armor","stamina"}) do
   local a=D.abilities[key]
   -- Without a readable/known family offer only the generally trainable skills.
@@ -132,7 +133,8 @@ function M.plan(ctx)
     local petConfirmed=(known[key] or 0)>=best
     out[#out+1]={id=key,rank=best,min=a.levels[best],ability=a,source=source and source.b,future=future,
       trainer=a.trainer and M.trainer(ctx.zone) or nil, learned=learned,petConfirmed=petConfirmed,petRank=known[key],
-      hunterKnown=hunterRanks[key] and hunterRanks[key][best]==true or false,cost=costs[key] and costs[key][best]}
+      hunterKnown=hunterRanks[key] and hunterRanks[key][best]==true or false,cost=costs[key] and costs[key][best],
+      trainingState=states[key] and states[key][best]}
    end
   end
  end
