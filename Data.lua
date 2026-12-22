@@ -45,13 +45,19 @@ D.trainer = {
 }
 D.family = {
  bear={"Bär","Bear"}, cat={"Katze","Cat"}, boar={"Eber","Boar"}, wolf={"Wolf","Wolf"},
- turtle={"Schildkröte","Turtle"},scorpid={"Skorpid","Scorpid"},owl={"Raubvogel","Bird of Prey"},carrion={"Aasvogel","Carrion Bird"},
- spider={"Spinne","Spider"}, crab={"Krebs","Crab"}, croc={"Krokilisk","Crocolisk"},
+ turtle={"Schildkröte","Turtle"},scorpid={"Skorpid","Scorpid"},owl={"Raubvogel","Bird of Prey","Eule","Owl"},carrion={"Aasvogel","Carrion Bird"},
+ spider={"Spinne","Spider"}, crab={"Krebs","Crab","Krabbe"}, croc={"Krokilisk","Crocolisk"},
+ bat={"Fledermaus","Bat"}, fox={"Fuchs","Fox"}, gorilla={"Gorilla","Gorilla"}, hyena={"Hyäne","Hyena"},
+ raptor={"Raptor","Raptor"}, tallstrider={"Weitschreiter","Tallstrider","Schreiter","Plainstrider"},
+ windserpent={"Windnatter","Wind Serpent","Windserpent"},
 }
+-- The five curated core skills retain their existing learning sources.
+-- Only family eligibility changed, based on the publicly documented
+-- in-game families and ability rules; no additional creature database imported.
 D.abilities = {
  growl={de="Knurren",en="Growl",trainer=true,levels={ [1]=1,[2]=10,[3]=20,[4]=30,[5]=40,[6]=50,[7]=60 }},
- claw={de="Kralle",en="Claw",families={bear=true,cat=true,crab=true,owl=true,carrion=true,scorpid=true},levels={ [1]=1,[2]=8,[3]=16,[4]=24,[5]=32,[6]=40,[7]=48,[8]=56 }},
- bite={de="Beißen",en="Bite",families={bear=true,cat=true,boar=true,wolf=true,spider=true,croc=true,turtle=true,carrion=true},
+ claw={de="Kralle",en="Claw",families={bear=true,cat=true,crab=true,owl=true,carrion=true,scorpid=true,raptor=true},levels={ [1]=1,[2]=8,[3]=16,[4]=24,[5]=32,[6]=40,[7]=48,[8]=56 }},
+ bite={de="Beißen",en="Bite",families={bear=true,cat=true,boar=true,wolf=true,spider=true,croc=true,turtle=true,carrion=true,bat=true,fox=true,gorilla=true,hyena=true,raptor=true,tallstrider=true,windserpent=true},
        aliases={"Biss"},levels={ [1]=1,[2]=8,[3]=16,[4]=24,[5]=32,[6]=40,[7]=48,[8]=56 }},
  armor={de="Natürliche Rüstung",en="Natural Armor",trainer=true,levels={ [1]=1,[2]=12,[3]=18,[4]=24,[5]=30,[6]=36,[7]=42,[8]=48,[9]=54,[10]=60 }},
  stamina={de="Große Ausdauer",en="Great Stamina",trainer=true,levels={ [1]=1,[2]=12,[3]=18,[4]=24,[5]=30,[6]=36,[7]=42,[8]=48,[9]=54,[10]=60 }},

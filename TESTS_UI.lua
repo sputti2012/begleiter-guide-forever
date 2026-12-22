@@ -1060,3 +1060,38 @@ do
  assert(BegleiterGuideDB.pointsX==.72 and BegleiterGuideDB.pointsY==.30 and BegleiterGuideDB.pointsSize==100)
 end
 print("Punkte-HUD: Opt-in, echte Werte, Null, API-Ausfall, Tierwechsel, Vorschau, Skalierung, Position, Kampf und gespeicherte Einstellungen: OK")
+
+-- Samir's live-reported level 36 hunter with the level 33 pet Carnage.
+do
+ class,pet,level="HUNTER",true,36
+ local family="Raptor"
+ function UnitCreatureFamily()return family end
+ function UnitLevel(unit)return unit=="pet" and 33 or level end
+ function UnitName(unit)return "Carnage" end
+ C_SpellBook.HasPetSpells=function()return 0 end
+ C_PetInfo={GetPetTrainingPoints=function()return 30,26 end}
+ C_Map={GetBestMapForUnit=function()return 1453 end,GetMapInfo=function()return {name="Sturmwind"}end}
+ InCombatLockdown=function()return false end
+ local events=load({})
+ click(find("Button","BG",UIParent))
+ local guide=find("Frame",nil,UIParent)
+ assert(find("FontString","Carnage · Stufe 33",guide))
+ assert(find("FontString","Familie: Raptor · Ein Wechsel ist für neue Ränge nicht nötig.",guide))
+ assert(find("FontString","Ausbildungspunkte: 4 frei",guide))
+ assert(find("FontString","Begleiter-Guide",guide))
+ click(find("Button","Tierfähigkeiten",guide))
+ assert(find("FontString","Kralle · Rang 5",guide) and find("FontString","Beißen · Rang 5",guide))
+ assert(find("FontString","Knurren · Rang 4",guide))
+ family="Fledermaus";events.s.OnEvent(events,"UNIT_PET","player")
+ assert(find("FontString","Familie: Fledermaus · Ein Wechsel ist für neue Ränge nicht nötig.",guide))
+ assert(not find("FontString","Kralle · Rang 5",guide) and find("FontString","Beißen · Rang 5",guide))
+ family="Owl";events.s.OnEvent(events,"UNIT_PET","player")
+ assert(find("FontString","Familie: Raubvogel · Ein Wechsel ist für neue Ränge nicht nötig.",guide))
+ assert(find("FontString","Kralle · Rang 5",guide) and not find("FontString","Beißen · Rang 5",guide))
+ family="Neue Tierfamilie";events.s.OnEvent(events,"UNIT_PET","player")
+ assert(find("FontString","Familie: Neue Tierfamilie · Nur allgemeine Fähigkeiten hinterlegt.",guide))
+ assert(not find("FontString","Kralle · Rang 5",guide) and not find("FontString","Beißen · Rang 5",guide))
+ family=nil;events.s.OnEvent(events,"UNIT_PET","player")
+ assert(find("FontString","Tierfamilie nicht erkannt. Es erscheinen nur allgemeine Fähigkeiten.",guide))
+end
+print("Familien-UI: Carnage, Raptor, Familienwechsel, bekannte Aliase und sichere unbekannte Familien: OK")

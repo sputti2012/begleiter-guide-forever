@@ -1,6 +1,6 @@
 # Begleiter-Guide für WoW Forever
 
-**0.4.1 · Deutsch · Allianz, Stufe 1–60 · Munitionshändler-Suche, Lernmeldung und optionale Punkteanzeige offline geprüft**
+**0.4.2 · Deutsch · Allianz, Stufe 1–60 · 18 Tierfamilien, Grundfähigkeiten, Munitionshändler-Suche, Lernmeldung und optionale Punkteanzeige offline geprüft**
 
 Die Oberfläche verwendet ein eigenes dunkles Braun-Gold-Design mit aktiven Tabs, abgerundeten Karten und skalierbarer Sans-Serif-Schrift. Die Spiel-Oberflächen anderer Addons bleiben unverändert.
 
@@ -31,7 +31,7 @@ Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere 
 - **Nächstes Upgrade:** Die Übersicht zeigt die nächste Tierstufe mit einem passenden Fähigkeitsrang, bei Lerntieren ggf. zusätzlich die notwendige Jägerstufe. Neue Fähigkeiten, Punktestand und Lernstatus sind offline geprüft; Teile wurden bereits im Spiel bestätigt.
 
 - Stufe 1–9: Vorbereitung auf die Zähmquest. Ab Stufe 10: Tierwahl und Lernwege bis Stufe 60. Für Zwerge ist Grif Wildheart in Kharanos als Einstieg hinterlegt.
-- Liest Jägerlevel, Zone und das aktive Tier, wenn der Client die Daten freigibt. Die kuratierte Liste empfiehlt vor allem Bären und Katzen; für Lernränge sind weitere Tierfamilien enthalten.
+- Liest Jägerlevel, Zone und das aktive Tier, wenn der Client die Daten freigibt. Die 18 derzeit dokumentierten zähmbaren Tierfamilien werden auf Deutsch und Englisch erkannt: Aasvögel, Bären, Eber, Fledermäuse, Füchse, Gorillas, Hyänen, Katzen, Krebse, Krokilisken, Raubvögel, Raptoren, Schildkröten, Skorpide, Spinnen, Weitschreiter, Windnattern und Wölfe. Die kuratierte Liste empfiehlt weiterhin vor allem Bären und Katzen. Raptoren können sowohl Kralle als auch Beißen erlernen; andere Familien erhalten nur die zu ihnen passenden Grundfähigkeiten. Wenn eine neue Familie vom Client gemeldet wird, zeigt der Guide ihren Namen an und empfiehlt bis zur Prüfung nur allgemeine Fähigkeiten.
 - Zeigt für passende Familien Lernwege für Kralle und Beißen sowie Tiertraining für Knurren, Große Ausdauer und Natürliche Rüstung. Sie deckt die ausgewählten Ränge bis Stufe 60 ab, aber nicht alle Tierarten, Fundorte oder Spezialfähigkeiten. Die Ränge richten sich bei einem aktiven Tier nach dessen Stufe. Vorschläge nutzen die aktuelle Zone zuerst; in verwandten Gebieten sind sie keine Garantie für die kürzeste Strecke.
 - Unter **Tierfähigkeiten → Tiertraining öffnen** öffnet ein eigener Klick die originale Wildtierausbildung (Zauber 5149), wenn der Jäger sie kennt und ein Tier aktiv ist. Nur außerhalb des Kampfs und nie in der Vorschau. Die Punkte verteilst du selbst. Der Zugriff wurde bereits in Version 0.1.12 im Spiel erfolgreich getestet.
 - Trennt vom Tierzauberbuch bestätigte Ränge und persönliche Häkchen. Das Tierbuch zeigt nur das aktive Tier. Ein erkannter niedrigerer Rang wird genannt; unbestätigt heißt nicht, dass der Jäger den Rang nicht kennt. Für Kralle, Knurren und Beißen Rang 3 nutzt der Guide zusätzlich geprüfte Zauber-IDs. Gelernt markieren ist direkt auf der Übersicht und im Fähigkeiten-Reiter verfügbar. Die Häkchen bestätigen **deinen** Lernstand und führen keine Aktion im Spiel aus. Ein Häkchen für einen höheren Rang kann auf der aktuell angezeigten Stufe zurückgesetzt werden.
@@ -44,6 +44,7 @@ Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere 
 
 ## Hinweise und Datenquellen
 
+- **Tierfamilien:** [Petopia Forever: Familienübersicht](https://www.wow-petopia.com/forever/), [Kompatibilität der Grundfähigkeiten](https://www.wow-petopia.com/forever/abilities.php). Einzelne Fakten zur Familien- und Fähigkeitszuordnung abgeglichen; keine Übernahme zusätzlicher Kreaturenlisten, Grafiken oder Texte. Die fünf kuratierten Fähigkeiten bleiben im bisherigen Umfang; Familien-Spezialfähigkeiten sind nicht Gegenstand dieses Updates. Neue Zuordnungen sind offline geprüft, Live-Test steht aus.
 - **Munitionshändler:** Die Ausgangsliste enthält ausgewählte Händlerdaten aus [FindingAmmo 1.1.1 von Icekei](https://www.curseforge.com/wow/addons/findingammos/files/10344638), veröffentlicht unter MIT; dort als Datenquelle Wowhead WoW Forever (11.12.2026) genannt. Die Liste wurde auf Allianz/neutrale Verkäufer und gewöhnliche Munition begrenzt. Keine Übernahme der Benutzeroberfläche oder Programmlogik. [MIT-Lizenz und Urheberhinweis](Media/AMMO-DATA-LICENSE.txt). Eigene Beobachtungen sind getrennt gespeichert. Mitgelieferte Händlerpositionen und Angebote sind nicht vollständig in unserem Client nachgeprüft; eine gesonderte Wowhead-Freigabe ist nicht bestätigt.
 - Entfernungs- und Gegenstandsschnittstellen: [Forever Map API](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/MapDocumentation.lua), [Forever Item API](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/ItemDocumentation.lua).
 

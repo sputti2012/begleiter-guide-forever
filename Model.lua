@@ -53,9 +53,16 @@ function M.mapLocation(row)
  local area=D.searchAreas[row.name] and D.searchAreas[row.name][row.zone]
  if area and unitCoord(area[1]) and unitCoord(area[2]) then return area[1],area[2],area[3],true end
 end
+local function familyKey(name)
+ if type(name)~="string" or (issecretvalue and issecretvalue(name)) then return end
+ return (name:lower():gsub("Ä","ä"):gsub("Ö","ö"):gsub("Ü","ü"):gsub("^%s+",""):gsub("%s+$",""):gsub("%s+"," "))
+end
 function M.family(name)
- if not name then return end
- for k,n in pairs(D.family) do if name==n[1] or name==n[2] then return k end end
+ local key=familyKey(name)
+ if not key or key=="" then return end
+ for k,n in pairs(D.family) do
+  for _,alias in ipairs(n) do if familyKey(alias)==key then return k end end
+ end
 end
 function M.spellRank(name,sub,id)
  local exact=D.petSpellIDs[id]

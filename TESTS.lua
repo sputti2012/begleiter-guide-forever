@@ -21,6 +21,39 @@ assert(not M.spellRank("Kralle",nil,999999))
 local function get(ctx,key)
  for _,p in ipairs(M.plan(ctx)) do if p.id==key then return p end end
 end
+-- Independently enumerated expected core-skill matrix, not a check against
+-- the implementation's own membership sets.
+local expected={
+ bear="cb",cat="cb",raptor="cb",carrion="cb",
+ crab="c",owl="c",scorpid="c",
+ boar="b",wolf="b",spider="b",croc="b",turtle="b",bat="b",fox="b",
+ gorilla="b",hyena="b",tallstrider="b",windserpent="b",
+}
+local count=0
+for family,names in pairs(D.family) do
+ count=count+1
+ local abilities=assert(expected[family],family)
+ for _,name in ipairs(names) do assert(M.family(name)==family, name) end
+ for lvl=10,60 do
+  local context={faction="Alliance",level=lvl,petLevel=lvl,pet="Test",family=family,zone=84}
+  assert((get(context,"claw")~=nil)==(abilities:find("c")~=nil),family)
+  assert((get(context,"bite")~=nil)==(abilities:find("b")~=nil),family)
+  for _,id in ipairs({"growl","armor","stamina"}) do assert(get(context,id),family) end
+ end
+end
+assert(count==18)
+for family in pairs(expected) do assert(D.family[family]) end
+assert(M.family(" RAPTOR ")=="raptor" and M.family("HYÄNE")=="hyena" and M.family("Wind  Serpent")=="windserpent")
+assert(M.family("Eule")=="owl" and M.family("Krabbe")=="crab" and M.family("Schreiter")=="tallstrider")
+assert(not M.family("unbekannt") and not M.family(nil) and not M.family(11))
+local secretFamily={}
+issecretvalue=function(v)return v==secretFamily end
+assert(not M.family(secretFamily))
+issecretvalue=nil
+local carnage={faction="Alliance",level=36,petLevel=33,pet="Carnage",family=M.family("Raptor"),zone=84}
+assert(get(carnage,"claw").rank==5 and get(carnage,"claw").source)
+assert(get(carnage,"bite").rank==5 and get(carnage,"bite").source)
+print("18 Familien: deutsche/englische Erkennung, Aliasnamen und zulässige Grundfähigkeiten: OK")
 local demo=M.demo()
 local p=get(demo,"claw")
 assert(p and p.rank==2 and p.source.name=="Junger Waldbär" and not p.petConfirmed)
@@ -120,7 +153,7 @@ assert(not known.growl[5] and not known.growl[2])
 check.petLevel=60;assert(not M.nextUpgrade(check))
 print("Exakte Jäger-Ränge, eindeutige Lernmeldungen und nächstes Upgrade: OK")
 
-for _,family in ipairs({"cat","bear","wolf","boar","spider","turtle","owl","crab","croc","scorpid","carrion"}) do
+for family in pairs(D.family) do
  for lvl=10,60 do
   local context={faction="Alliance",level=lvl,pet="Test",petLevel=lvl,family=family}
   local n=M.nextUpgrade(context)

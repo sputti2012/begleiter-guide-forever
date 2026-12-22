@@ -82,11 +82,12 @@ local function player()
  end
  local ranks,bookReadable={},false
  if pet then ranks,bookReadable=petRanks() end
+ local familyName=pet and read("string",UnitCreatureFamily,"pet") or nil
  local result={level=read("number",UnitLevel,"player"),faction=read("string",UnitFactionGroup,"player"),race=race,
   zone=M.zone(zone,read("string",GetRealZoneText) or read("string",GetZoneText)),activeMap=zone,
   pet=pet and read("string",UnitName,"pet") or nil,
   petLevel=(petLevel and petLevel>=1) and petLevel or nil,
-  family=pet and M.family(read("string",UnitCreatureFamily,"pet")) or nil,
+  family=M.family(familyName),familyName=familyName,
   petRanks=ranks,petBookReadable=bookReadable,manual=db.manual,hunterRanks=db.hunterRanks}
  if pet then result.points=Training.points() end
  result.trainingCosts,result.trainingStates=Training.currentCosts(result)
@@ -615,7 +616,9 @@ refresh=function()
  local plan=supported and M.plan(ctx) or {}
  if supported and ctx.pet then
   hero:SetText(ctx.pet..(ctx.petLevel and " · Stufe "..ctx.petLevel or ""))
-  sub:SetText(ctx.family and "Familie: "..D.family[ctx.family][1].." · Ein Wechsel ist für neue Ränge nicht nötig." or "Tierfamilie nicht erkannt. Es erscheinen nur allgemeine Fähigkeiten.")
+  sub:SetText(ctx.family and "Familie: "..D.family[ctx.family][1].." · Ein Wechsel ist für neue Ränge nicht nötig."
+   or ctx.familyName and ctx.familyName~="" and ("Familie: "..ctx.familyName.." · Nur allgemeine Fähigkeiten hinterlegt.")
+   or "Tierfamilie nicht erkannt. Es erscheinen nur allgemeine Fähigkeiten.")
   tag:SetText("Behalten")
  elseif supported then
   hero:SetText(starter and "Ohne Tier: "..starter.name or "Kein aktiver Begleiter")
