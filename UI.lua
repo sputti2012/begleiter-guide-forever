@@ -254,16 +254,26 @@ local function show(asPreview)
  if panel.Raise then panel:Raise() end
 end
 local function zoneName(id) return D.zone[id] and D.zone[id][1] or "Gebiet unbekannt" end
-local marker,markTarget,hookedMap,hookedCanvas,hookedOpenMap,clearMarkerButton
+local marker,markTarget,hookedMap,hookedOpenMap,clearMarkerButton
+local hookedCanvases=setmetatable({}, {__mode="k"})
 local callbackOwner={}
-local clearMarker
+local clearMarker,updateMarker
+local function hideMarkerTooltip(self)
+ if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+end
+local function watchCanvas(c)
+ if c and not hookedCanvases[c] and c.HookScript then
+  hookedCanvases[c]=true
+  c:HookScript("OnSizeChanged",function() updateMarker() end)
+ end
+end
 local function pair(fn,...)
  if not fn then return end
  local ok,x,y=pcall(fn,...)
  if ok and readable(x,"number") and readable(y,"number") and
     x==x and y==y and math.abs(x)<10000 and math.abs(y)<10000 then return x,y end
 end
-local function updateMarker()
+updateMarker=function()
  local m,t,om=WorldMapFrame,markTarget,OpenMapAPI
  local active=t and m and read("number",m.GetMapID,m)
  local stitched=om and read("boolean",om.IsStitched)
@@ -276,11 +286,15 @@ local function updateMarker()
  local c=x and read("table",m.GetCanvas,m)
  local w=c and read("number",c.GetWidth,c)
  local h=c and read("number",c.GetHeight,c)
- if not (w and h and w>0 and h>0) then
+ if not (w and h and w>0 and h>0 and w<math.huge and h<math.huge) then
   if marker then marker:Hide() end
   return false
  end
+ watchCanvas(c)
  if not marker then
+  -- SetPassThroughButtons is restricted during combat. The delayed map
+  -- refresh may run after combat starts even when the original click was safe.
+  if read("boolean",InCombatLockdown) then return false end
   marker=CreateFrame("Button",nil,c)
   marker.isGuideMapMarker=true
   marker:SetSize(30,30);marker:EnableMouse(true)
@@ -295,14 +309,14 @@ local function updateMarker()
    if not (markTarget and GameTooltip) then return end
    GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
    GameTooltip:SetText(markTarget.label)
+   GameTooltip:AddLine(("%s · %s"):format(zoneName(markTarget.zone),
+    (("%.1f / %.1f"):format(100*markTarget.x,100*markTarget.y):gsub("%.",","))))
+   if markTarget.area then GameTooltip:AddLine("Ungefähres Suchgebiet, kein Live-Spawnpunkt.",.82,.77,.69) end
    GameTooltip:AddLine("Rechtsklick: Markierung entfernen",.95,.79,.53)
    GameTooltip:Show()
   end)
-  local function hideTooltip(self)
-   if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
-  end
-  marker:SetScript("OnLeave",hideTooltip)
-  marker:SetScript("OnHide",hideTooltip)
+  marker:SetScript("OnLeave",hideMarkerTooltip)
+  marker:SetScript("OnHide",hideMarkerTooltip)
   local bg=marker:CreateTexture(nil,"BACKGROUND");bg:SetAllPoints()
   bg:SetColorTexture(.12,.08,.04,.96)
   local icon=marker:CreateTexture(nil,"ARTWORK")
@@ -318,6 +332,7 @@ local function updateMarker()
  marker:ClearAllPoints()
  marker:SetPoint("CENTER",c,"TOPLEFT",w*x,-h*y)
  marker.icon:SetTexture(t.area and "Interface/AddOns/BegleiterGuide/Media/MinimapIcon.tga" or "Interface/AddOns/BegleiterGuide/Media/TrainerIcon.tga")
+ if marker.guideTarget~=t then hideMarkerTooltip(marker);marker.guideTarget=t end
  marker.caption:SetText(t.label)
  marker:Show()
  return true
@@ -344,9 +359,7 @@ local function watchMap()
   hookedMap=m
  end
  local c=m and read("table",m.GetCanvas,m)
- if c and hookedCanvas~=c and c.HookScript then
-  c:HookScript("OnSizeChanged",updateMarker);hookedCanvas=c
- end
+ watchCanvas(c)
  if om and hookedOpenMap~=om and om.RegisterCallback then
   for _,event in ipairs({"OpenMap_ViewChanged","OpenMap_StitchedChanged","OpenMap_Showing"}) do
    pcall(om.RegisterCallback,callbackOwner,event,updateMarker)
@@ -356,7 +369,7 @@ local function watchMap()
 end
 local function showMapResult(row,id,opened)
  local x,y,label,area=M.mapLocation(row)
- markTarget=opened and id and x and {id=id,x=x,y=y,label=label,area=area} or nil
+ markTarget=opened and id and x and {id=id,zone=row.zone,x=x,y=y,label=label,area=area} or nil
  syncMarkerButton()
  if markTarget then
   watchMap()
@@ -386,7 +399,7 @@ local function showMapResult(row,id,opened)
  if t and C_Timer and C_Timer.After then
   C_Timer.After(.2,function() if markTarget==t then
    watchMap()
-   if panel:IsShown() and tab=="Fundorte" then report() else updateMarker() end
+   if panel:IsShown() and tab=="Fundorte" and not preview then report() else updateMarker() end
   end end)
  end
 end
@@ -867,7 +880,10 @@ f:SetScript("OnEvent",function(self,event,unit)
   trainingEpoch=trainingEpoch+1;refresh()
  elseif event=="CHAT_MSG_SYSTEM" then
   if hunter and not preview and Training.learnMessage(unit,db.hunterRanks) then refresh() end
- elseif event=="TRAINER_UPDATE" or event=="UNIT_PET_TRAINING_POINTS" or event=="PLAYER_REGEN_ENABLED"
+ elseif event=="PLAYER_REGEN_ENABLED" then
+  if markTarget then watchMap();updateMarker() end
+  readTraining();refresh()
+ elseif event=="TRAINER_UPDATE" or event=="UNIT_PET_TRAINING_POINTS"
   or event=="SPELLS_CHANGED" or event=="SPELL_TEXT_UPDATE" then readTraining();refresh()
  elseif event=="PLAYER_ENTERING_WORLD" then Training.clearCosts();refresh()
  elseif event=="UNIT_PET" and readable(unit,"string") and (unit=="player" or unit=="pet") then

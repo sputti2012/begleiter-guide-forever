@@ -14,7 +14,7 @@ function widget:SetTexture(texture) self.texture=texture end
 function widget:SetNormalTexture(texture) self.texture=texture end
 function widget:SetHighlightTexture() end
 function widget:RegisterForClicks(...) self.registeredClicks={...} end
-function widget:SetPassThroughButtons(...) self.passThroughButtons={...} end
+function widget:SetPassThroughButtons(...) assert(not InCombatLockdown());self.passThroughButtons={...} end
 
 function widget:ClearAllPoints() self.point=nil end
 function widget:SetSize(w,h) self.width,self.height=w,h end
@@ -184,7 +184,8 @@ function hooksecurefunc(obj,k,fn)
  local old=obj[k]
  obj[k]=function(...) old(...);fn(...) end
 end
-function WorldMapFrame.GetCanvas() return canvas end
+local canvasReady=true
+function WorldMapFrame.GetCanvas() if canvasReady then return canvas end end
 function WorldMapFrame.GetMapID() return mapID end
 function WorldMapFrame.OnMapChanged() end
 function WorldMapFrame:SetMapID(id) mapID=id;self:OnMapChanged() end
@@ -204,8 +205,20 @@ click(find("Button","Tierfähigkeiten",panel))
 assert(find("FontString","Ab Tierstufe 20 · Trainer · Im Tierzauberbuch bestätigt",panel))
 click(find("Button","Für dich",panel))
 opened,mapID=nil,nil
+local delayedMap
+C_Timer={After=function(_,fn) delayedMap=fn end}
+canvasReady=false
 click(find("Button","Fundgebiet zeigen",panel))
 assert(opened and mapID==1436, "Westfall mit 1436 muss sich direkt öffnen")
+assert(not find("Button",nil,canvas) and delayedMap)
+canvasReady=true
+function InCombatLockdown() return true end
+delayedMap()
+assert(not find("Button",nil,canvas),"Markererstellung im Kampf muss warten")
+function InCombatLockdown() return false end
+f.s.OnEvent(f,"PLAYER_REGEN_ENABLED")
+C_Timer=nil
+
 local pin=find("Button",nil,canvas)
 assert(pin.isGuideMapMarker and pin.point[4]==320 and math.abs(pin.point[5]+486)<1e-8)
 assert(pin.caption.text=="Südwestküste" and pin.icon.texture=="Interface/AddOns/BegleiterGuide/Media/MinimapIcon.tga")
@@ -228,7 +241,7 @@ function tip:Show() self.shown=true end
 function tip:Hide() self.shown=false;self.owner=nil end
 GameTooltip=tip
 pin.s.OnEnter(pin)
-assert(tip.shown and tip.text=="Karrina Mekenda" and tip.lines[1]=="Rechtsklick: Markierung entfernen")
+assert(tip.shown and tip.text=="Karrina Mekenda" and tip.lines[2]=="Rechtsklick: Markierung entfernen" and tip.lines[1]=="Sturmwind · 67,4 / 36,8")
 pin.s.OnClick(pin,"LeftButton");assert(pin.shown and tip.shown)
 pin.s.OnLeave(pin);assert(not tip.shown)
 GameTooltip=nil
@@ -316,10 +329,32 @@ assert(#locationMaps==3 and not find("Button","Gebietskarte öffnen",panel))
 click(locationMaps[1]);assert(mapID==1432 and pin.shown)
 assert(pin.caption.text=="Black Bear Patriarch" and math.abs(pin.point[4]-353)<1e-8 and math.abs(pin.point[5]+148)<1e-8)
 assert(find("FontString","Suchgebiet: Black Bear Patriarch · 70,6 / 37,0",panel))
-click(locationMaps[2]);assert(mapID==1439 and pin.shown)
+GameTooltip=tip
+pin.s.OnEnter(pin)
+assert(tip.shown and tip.lines[1]=="Loch Modan · 70,6 / 37,0" and tip.lines[2]=="Ungefähres Suchgebiet, kein Live-Spawnpunkt.")
+pin.s.OnClick(pin,"RightButton");assert(not pin.shown and not tip.shown and mapID==1432)
+assert(not find("Button","Markierung entfernen",panel))
+click(locationMaps[1]);assert(pin.shown)
+pin.s.OnEnter(pin);assert(tip.shown)
+
+click(locationMaps[2]);assert(mapID==1439 and pin.shown and not tip.shown)
+GameTooltip=nil
 assert(pin.caption.text=="Ghost Saber · Katzenfigurinen" and math.abs(pin.point[4]-306)<1e-8 and math.abs(pin.point[5]+86.4)<1e-8)
 assert(find("FontString","Suchgebiet: Ghost Saber · Katzenfigurinen · 61,2 / 21,6",panel))
+pin.s.OnClick(pin,"RightButton");assert(not pin.shown and not find("Button","Markierung entfernen",panel))
+
+C_Timer={After=function(_,fn) delayedMap=fn end}
 click(locationMaps[3]);assert(mapID==1453 and pin.shown)
+click(find("Button","Vorschau testen",opts))
+click(find("Button","Fundorte",panel))
+delayedMap()
+assert(find("FontString","Vorschaudaten · Kartenaktion ist im Beispiel deaktiviert.",panel))
+pin.s.OnClick(pin,"RightButton");assert(not pin.shown)
+delayedMap();assert(not pin.shown)
+click(find("Button","×",panel));click(find("Button","BG",UIParent))
+click(find("Button","Fundorte",panel));click(locationMaps[3]);assert(pin.shown)
+C_Timer=nil
+
 assert(find("FontString","Tiertrainer",panel) and find("FontString","Kartenmarker: Karrina Mekenda · 67,4 / 36,8",panel))
 function InCombatLockdown() return true end
 click(locationMaps[2]);assert(mapID==1453)
