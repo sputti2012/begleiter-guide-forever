@@ -1,6 +1,8 @@
 # Begleiter-Guide für WoW Forever
 
-**0.1.12 · Deutsch · Allianz, Stufe 1–60 · Trainer- und Tierfundortkarte live bestätigt; Lernerkennung noch nicht vollständig live geprüft**
+**0.2.0 · Deutsch · Allianz, Stufe 1–60 · Trainer- und Tierfundortkarte live bestätigt; Lernerkennung noch nicht vollständig live geprüft**
+
+Die Oberfläche verwendet ein eigenes dunkles Braun-Gold-Design mit aktiven Tabs, abgerundeten Karten und skalierbarer Sans-Serif-Schrift. Die Spiel-Oberflächen anderer Addons bleiben unverändert.
 
 Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere passt zum Leveln? Wo lerne ich die nächste Fähigkeit? DaylightUI ist nicht erforderlich.
 
@@ -21,7 +23,7 @@ Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere 
 - Stufe 1–9: Vorbereitung auf die Zähmquest. Ab Stufe 10: Tierwahl und Lernwege bis Stufe 60. Für Zwerge ist Grif Wildheart in Kharanos als Einstieg hinterlegt.
 - Liest Jägerlevel, Zone und das aktive Tier, wenn der Client die Daten freigibt. Die kuratierte Liste empfiehlt vor allem Bären und Katzen; für Lernränge sind weitere Tierfamilien enthalten.
 - Zeigt für passende Familien Lernwege für Kralle und Beißen sowie Tiertraining für Knurren, Große Ausdauer und Natürliche Rüstung. Sie deckt die ausgewählten Ränge bis Stufe 60 ab, aber nicht alle Tierarten, Fundorte oder Spezialfähigkeiten. Die Ränge richten sich bei einem aktiven Tier nach dessen Stufe. Vorschläge nutzen die aktuelle Zone zuerst; in verwandten Gebieten sind sie keine Garantie für die kürzeste Strecke.
-- Unter **Tierfähigkeiten → Tiertraining öffnen** öffnet ein eigener Klick die originale Wildtierausbildung (Zauber 5149), wenn der Jäger sie kennt und ein Tier aktiv ist. Nur außerhalb des Kampfs und nie in der Vorschau. Die Punkte verteilst du selbst. Der neue Zugriff ist offline geprüft; der Live-Test steht noch aus.
+- Unter **Tierfähigkeiten → Tiertraining öffnen** öffnet ein eigener Klick die originale Wildtierausbildung (Zauber 5149), wenn der Jäger sie kennt und ein Tier aktiv ist. Nur außerhalb des Kampfs und nie in der Vorschau. Die Punkte verteilst du selbst. Der Zugriff wurde bereits in Version 0.1.12 im Spiel erfolgreich getestet.
 - Trennt vom Tierzauberbuch bestätigte Ränge und persönliche Häkchen. Das Tierbuch zeigt nur das aktive Tier. Ein erkannter niedrigerer Rang wird genannt; unbestätigt heißt nicht, dass der Jäger den Rang nicht kennt. Für Kralle, Knurren und Beißen Rang 3 nutzt der Guide zusätzlich geprüfte Zauber-IDs. Gelernt markieren ist direkt auf der Übersicht und im Fähigkeiten-Reiter verfügbar. Die Häkchen bestätigen **deinen** Lernstand und führen keine Aktion im Spiel aus. Ein Häkchen für einen höheren Rang kann auf der aktuell angezeigten Stufe zurückgesetzt werden.
 - Zeigt benannte Fundgebiete und überprüfte Trainerangaben. Unter **Fundorte** öffnen **Robuster Begleiter** und **Alternative** über ihren eigenen **Karte**-Knopf jeweils das Zielgebiet. Der Tiertrainer hat weiterhin einen separaten Kartenknopf. Bei eindeutigem Treffer springt sie ins passende Gebiet; sonst öffnet sie die normale Weltkarte und der Guide nennt das Fundgebiet. Nie im Kampf. Für hinterlegte Positionen gibt es einen eigenen Weltkartenmarker (z. B. für Karrina, Belia und Peria sowie den Start der Zwergen-Zähmquest) oder ein ungefähres Suchgebiet (z. B. Küstenkriecher in Westfall, Wood Lurker in Loch Modan, Green Recluse im Dämmerwald). Für andere Einträge wird nur das Gebiet geöffnet. Dieselbe Auflösung gilt für neue Fundorte. Wenn OpenMap aktiv ist, nutzt der Guide dessen öffentliche Koordinaten-API für die zusammenhängende Karte. OpenMap ist optional; die normale Weltkarte wird weiterhin unterstützt. Keine Live-Spawn-Anzeige und kein automatisches Zähmen oder Training.
 - Das Vorschaubeispiel mit einem Bären auf Stufe 10 ändert keine persönlichen Häkchen. Das Fenster sendet keine Nachrichten. Es öffnet das Tiertraining nur auf deinen direkten Klick und trainiert niemals selbstständig.
@@ -41,6 +43,10 @@ Kostenloses, inoffizielles Fanprojekt. Nicht von Blizzard oder DaylightUI entwic
 - Kartenreferenzen: [Karrina](https://wowcalc.net/en/forever/map/eastern-kingdoms/stormwind-city?m=npc-5567), [Küstenkriecher](https://guide.wow4ever.se/en/npc/1216), [Wood Lurker](https://www.foreverwiki.net/w/Wood_Lurker/), [Green Recluse](https://guide.wow4ever.se/en/npc/569), [Beißen Rang 3](https://www.wowhead.com/forever/spell=17256/bite)
 - [OpenMap-Karten-API](https://github.com/openmap-world/openmap/blob/main/docs/api.md), [Peria in Dun Morogh](https://wowforever.gg/en/atlas/knowledge/npcs/peria-lamenur-n2878/), [Grif und Belia](https://questing.wiki/wow-forever/quests/6086/)
 - [Blizzards Forever-Weltkarte](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_WorldMap/Blizzard_WorldMap.lua) und [Dokumentation des Forever-Zauberbuchs](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/SpellBookDocumentation.lua)
+
+## Schrift und UI-Grafiken
+
+Die enthaltenen GuideSans-Schriften sind abgeleitete, reduzierte DejaVu Sans-Schriften. Die Lizenz und Urheberhinweise liegen in [Media/FONT-LICENSE.txt](Media/FONT-LICENSE.txt). Eigene Pfoten- und Rundgrafiken dienen ausschließlich der Addon-Oberfläche.
 
 ## Paket erstellen
 

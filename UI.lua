@@ -1,12 +1,15 @@
 local _, A = ...
-local M,D=A.model,A.data
+local unpack=unpack or table.unpack
+local M,D,T=A.model,A.data,A.theme
+local C=T.color
 local db, panel, anchor, setMinimapVisible, category, ctx
 local stopCornerResize, syncSizeLabels
 local preview, dragging, tab, hunter=false,false,"Für dich",false
 local WIDTH,HEIGHT=790,510
 local labels, buttonFonts={},{}
-local refresh
-local foot
+local refresh, fitText
+local foot, footerBox, overviewHeading, heroHeading, petBadge
+local tabButtons={}
 local trainingLabel, trainingAction, trainingActive, trainingX, trainingY, trainingScale
 local BEAST_TRAINING=5149
 local syncTraining
@@ -101,9 +104,7 @@ local function apply(left,top)
   db.y=M.fraction((top-HEIGHT*scale/2)/h)
  end
  local text=db.text/100*math.min(1,fit/.85)/scale
- for _,group in ipairs({labels,buttonFonts}) do
-  for _,f in ipairs(group) do f[1]:SetFont(f[2],f[3]*text,f[4]) end
- end
+ fitText(text)
  place()
 end
 local function stopMove()
@@ -118,34 +119,76 @@ local function stopMove()
  end
  place()
 end
-local function label(parent,text,x,y,w,font,size)
+local textRatio=1
+local buttonNumber=0
+local function setGuideFont(f,file,size,flags)
+ -- The original client font remains a safe fallback should a custom font fail.
+ local ok=f:SetFont(file,size,flags or "")
+ if ok==false then f:SetFont("Fonts/ARIALN.TTF",size,flags or "") end
+end
+local function fitButton(entry)
+ local b,fs,fonts,w,base,scaled=entry[1],entry[2],entry[3],entry[4],entry[5],entry[6]
+ local size=math.min(base*(scaled and textRatio or 1),17)
+ setGuideFont(fs,T.bold,size,"")
+ local measure=fs.GetUnboundedStringWidth or fs.GetStringWidth
+ if measure then
+  local measured=measure(fs)
+  if type(measured)=="number" and measured>w and measured>0 then size=math.max(7,size*w/measured) end
+ end
+ for _,f in ipairs(fonts) do setGuideFont(f,T.bold,size,"") end
+ setGuideFont(fs,T.bold,size,"")
+end
+fitText=function(ratio)
+ textRatio=ratio or textRatio
+ for _,entry in ipairs(labels) do
+  local f,file,base,flags,width,cap=entry[1],entry[2],entry[3],entry[4],entry[5],entry[6]
+  local size=math.min(base*textRatio,cap or 28)
+  setGuideFont(f,file,size,flags)
+  local measure=f.GetUnboundedStringWidth or f.GetStringWidth
+  if width and measure then
+   local measured=measure(f)
+   if type(measured)=="number" and measured>width and measured>0 then
+    setGuideFont(f,file,math.max(7,size*width/measured),flags)
+   end
+  end
+ end
+ for _,entry in ipairs(buttonFonts) do fitButton(entry) end
+end
+local function label(parent,text,x,y,w,font,size,bold,cap)
  local f=parent:CreateFontString(nil,"OVERLAY",font or "GameFontHighlight")
  f:SetPoint("TOPLEFT",x,-y); f:SetWidth(w)
  f:SetJustifyH("LEFT");f:SetWordWrap(false);f:SetMaxLines(1)
  if parent==panel then
-  local file,_,flags=f:GetFont()
-  if file then labels[#labels+1]={f,file,size or 12,flags or ""} end
+  local file=bold and T.bold or T.regular
+  labels[#labels+1]={f,file,size or 12,"",w,cap}
+  setGuideFont(f,file,size or 12,"")
+  f:SetTextColor(unpack(C.text))
  end
  f:SetText(text or "")
  return f
 end
-local function button(parent,text,x,y,w,fn)
- local b=CreateFrame("Button",nil,parent,"UIPanelButtonTemplate")
- b:SetSize(w,29);b:SetPoint("TOPLEFT",x,-y)
- if parent==panel then
-  if #buttonFonts==0 then
-   for i,src in ipairs({GameFontNormal,GameFontHighlight,GameFontDisable}) do
-    local f=CreateFont("BegleiterGuideButton"..i)
-    f:CopyFontObject(src)
-    local file,_,flags=f:GetFont()
-    buttonFonts[i]={f,file,11,flags or ""}
-   end
-  end
-  if #buttonFonts==3 then
-   b:SetNormalFontObject(buttonFonts[1][1]);b:SetHighlightFontObject(buttonFonts[2][1]);b:SetDisabledFontObject(buttonFonts[3][1])
-  end
- end
- b:SetText(text);b:SetScript("OnClick",fn)
+local function buttonFont(kind)
+ buttonNumber=buttonNumber+1
+ local f=CreateFont("BegleiterGuide20Button"..buttonNumber)
+ f:CopyFontObject(GameFontNormal)
+ f:SetTextColor(unpack(kind=="Disable" and C.muted or C.gold))
+ return f
+end
+local function button(parent,text,x,y,w,fn,idle,height)
+ local b=CreateFrame("Button",nil,parent)
+ b:SetSize(w,height or 29);b:SetPoint("TOPLEFT",x,-y)
+ b:EnableMouse(true);b:RegisterForClicks("LeftButtonUp")
+ local fs=b:CreateFontString(nil,"OVERLAY","GameFontNormal")
+ fs:SetPoint("CENTER");fs:SetWidth(w-8);fs:SetJustifyH("CENTER")
+ fs:SetWordWrap(false);fs:SetMaxLines(1)
+ b:SetFontString(fs)
+ local normal,highlight,disabled=buttonFont("Normal"),buttonFont("Highlight"),buttonFont("Disable")
+ b:SetNormalFontObject(normal);b:SetHighlightFontObject(highlight);b:SetDisabledFontObject(disabled)
+ b.guideLabel=fs
+ local entry={b,fs,{normal,highlight,disabled},w-8,parent==panel and 11 or 12,parent==panel}
+ buttonFonts[#buttonFonts+1]=entry
+ T.styleButton(b,w,height or 29,idle)
+ b:SetText(text);fitButton(entry);b:SetScript("OnClick",fn)
  return b
 end
 -- A real, user-clicked secure spell button opens Blizzard's training window.
@@ -186,14 +229,9 @@ syncTraining=function()
   trainingAction:Hide()
  end
 end
-local function rect(x,y,w,h,r,g,b)
- local t=panel:CreateTexture(nil,"BACKGROUND")
- t:SetPoint("TOPLEFT",x,-y);t:SetSize(w,h);t:SetColorTexture(r,g,b,1)
- return t
-end
-local function left(text,x,y,w,size,gold)
- local f=label(panel,text,x,y,w,"GameFontHighlight",size)
- if gold then f:SetTextColor(1,.80,.52) end
+local function left(text,x,y,w,size,gold,bold,cap)
+ local f=label(panel,text,x,y,w,"GameFontHighlight",size,bold,cap)
+ if gold then f:SetTextColor(unpack(C.gold)) end
  return f
 end
 local function show(asPreview)
@@ -294,6 +332,7 @@ local function showMapResult(row,id,opened)
   else
    foot:SetText("Gebiet: "..zoneName(row.zone).." · keine verifizierte Position hinterlegt.")
   end
+  fitText()
  end
  report()
  local t=markTarget
@@ -307,7 +346,7 @@ end
 local function zoneMap(row)
  if not row or preview then return end
  if read("boolean",InCombatLockdown) then
-  foot:SetText("Die Gebietskarte lässt sich nach dem Kampf öffnen.")
+  foot:SetText("Die Gebietskarte lässt sich nach dem Kampf öffnen.");fitText()
   return
  end
  local z=D.zone[row.zone]
@@ -447,6 +486,7 @@ end
 local function rowText(i,title,detail,p,companion)
  local row=rows[i]
  row.title:SetText(title or "");row.detail:SetText(detail or "")
+ row.bg:SetShown(title~=nil and title~="")
  local marked=p and not p.petConfirmed
  row.mark:SetShown(marked and true or false)
  row.mark:SetEnabled(not preview)
@@ -464,6 +504,9 @@ refresh=function()
  local level=ctx.level
  local phase=M.phase(ctx)
  local supported=phase=="train"
+ for name,b in pairs(tabButtons) do b:SelectTab(name==tab) end
+ heroHeading:SetText(supported and ctx.pet and "DEIN AKTIVER BEGLEITER" or "DEIN BEGLEITER")
+ petBadge:SetShown(supported and ctx.pet~=nil);tag:SetShown(supported and ctx.pet~=nil)
  local unlock=M.unlock(ctx)
  summary:SetText((preview and "VORSCHAU · " or "").."Jäger · "..(level and "Stufe "..level or "Stufe unbekannt").." · "..zoneName(ctx.zone))
  local starter,alt,cat
@@ -488,6 +531,8 @@ refresh=function()
  end
  local main=tab=="Für dich"
  local starterHelp=phase=="prepare" or (supported and not ctx.pet and level==10)
+ overviewHeading:SetShown(main and supported and not starterHelp)
+ footerBox:SetShown(main and supported and not starterHelp)
  setCardVisible(cards[1],main and supported and not starterHelp)
  setCardVisible(cards[2],main and supported and not starterHelp)
  for i=1,#rows do rowText(i) end
@@ -531,6 +576,7 @@ refresh=function()
   foot:SetText(preview and "Vorschaudaten · Kartenaktion ist im Beispiel deaktiviert." or "Die Karte zeigt hinterlegte Positionen oder nur das Gebiet, keine Live-Spawnpunkte.")
  end
  syncTraining()
+ fitText()
 end
 
 local function build()
@@ -538,42 +584,59 @@ local function build()
  anchor=CreateFrame("Frame",nil,UIParent);anchor:SetSize(1,1)
  panel:SetSize(WIDTH,HEIGHT);panel:SetClampedToScreen(true);panel:SetFrameStrata("DIALOG")
  panel:EnableMouse(true);panel:SetMovable(not db.locked)
- panel:SetBackdrop({bgFile="Interface/Buttons/WHITE8X8",edgeFile="Interface/Buttons/WHITE8X8",edgeSize=1})
- panel:SetBackdropColor(.083,.077,.068,1);panel:SetBackdropBorderColor(.49,.36,.23,1)
- rect(1,1,WIDTH-2,3,.75,.56,.34)
- rect(2,4,WIDTH-4,69,.15,.13,.11)
- left("Begleiter-Guide",22,13,685,22,true)
- summary=left("",22,44,685,12)
+ -- Draw only addon-owned artwork; no global theme or other frames are changed.
+ T.box(panel,0,0,WIDTH,HEIGHT,9,C.panel,C.border,-4)
+ T.box(panel,22,18,42,42,7,C.brown,C.brownBorder,1)
+ T.paw(panel,30,26,26,C.gold)
+ left("Begleiter-Guide",78,13,650,23,true,true,30)
+ summary=left("",79,43,650,12,false,false,20)
+ summary:SetTextColor(unpack(C.muted))
  local grip=CreateFrame("Frame",nil,panel)
  grip:SetPoint("TOPLEFT");grip:SetSize(WIDTH-48,68)
  grip:EnableMouse(true);grip:RegisterForDrag("LeftButton")
  grip:SetScript("OnDragStart",function() if not db.locked and not dragging then dragging=true;syncTraining();panel:StartMoving() end end)
  grip:SetScript("OnDragStop",stopMove)
- local close=CreateFrame("Button",nil,panel,"UIPanelCloseButton");close:SetPoint("TOPRIGHT",-4,-4)
+ button(panel,"×",WIDTH-42,17,25,function() panel:Hide() end,true,25)
  for i,name in ipairs({"Für dich","Tierfähigkeiten","Fundorte"}) do
-  button(panel,name,22+(i-1)*153,82,145,function() tab=name;focus=nil;refresh() end)
+  tabButtons[name]=button(panel,name,22+(i-1)*153,82,145,function() tab=name;focus=nil;refresh() end,true)
  end
- button(panel,"Einstellungen",620,82,148,function() if category and Settings.OpenToCategory then Settings.OpenToCategory(category:GetID()) end end)
- rect(22,126,746,72,.17,.15,.12)
- hero=left("",32,134,683,16,true)
- sub=left("",32,162,686,11)
- tag=left("",676,135,86,11);tag:SetTextColor(.67,.83,.58)
+ button(panel,"Einstellungen",481,82,148,function() if category and Settings.OpenToCategory then Settings.OpenToCategory(category:GetID()) end end,true)
+ T.box(panel,22,123,746,77,7,C.card,C.cardBorder,1)
+ T.box(panel,35,138,43,43,7,{.13,.16,.11,1},C.greenBorder,3)
+ T.paw(panel,43,146,27,C.greenText)
+ heroHeading=left("",92,129,560,10,false,true,15)
+ heroHeading:SetTextColor(unpack(C.muted))
+ hero=left("",92,145,535,17,false,true,25)
+ sub=left("",92,172,659,11,false,false,18)
+ sub:SetTextColor(unpack(C.muted))
+ petBadge=T.box(panel,665,144,89,25,12,C.green,C.greenBorder,3)
+ tag=left("",673,149,73,11,false,false,15)
+ tag:SetJustifyH("CENTER");tag:SetTextColor(unpack(C.greenText))
+ overviewHeading=left("DEINE NÄCHSTEN LERNSCHRITTE",24,209,740,11,true,true,18)
  local function makeCard(x,w,kind)
   local c={kind=kind}
-  local bg=rect(x,224,w,202,.16,.135,.11)
-  c.heading=left("",x+12,237,w-24,10,true);c.name=left("",x+12,262,w-24,17)
-  c.source=left("",x+12,297,w-24,11);c.where=left("",x+12,320,w-24,10)
-  c.status=left("",x+12,346,w-24,10);c.status:SetTextColor(.77,.74,.65)
-  c.action=button(panel,kind=="trainer" and "Trainer finden" or "Fundgebiet zeigen",x+12,379,141,
+  local bg=T.box(panel,x,233,w,198,7,C.card,C.cardBorder,1)
+  local accent=T.rule(panel,x+1,244,2,176,kind=="wild" and C.gold or C.border,4)
+  c.heading=left("",x+14,242,w-28,10,true,true,16)
+  c.name=left("",x+14,264,w-28,17,false,true,25)
+  c.source=left("",x+14,293,w-28,12,false,false,19)
+  c.where=left("",x+14,316,w-28,11,false,false,18)
+  local divider=T.rule(panel,x+14,337,w-28,1,C.line,4)
+  c.status=left("",x+14,347,w-28,10,false,false,17)
+  c.status:SetTextColor(unpack(C.muted))
+  local bw=kind=="wild" and 164 or 137
+  c.action=button(panel,kind=="trainer" and "Trainer finden" or "Fundgebiet zeigen",x+14,387,bw,
     function(b) focusSource(b.row,kind=="trainer") end)
-  c.mark=button(panel,"Gelernt markieren",x+158,379,151,function(b) toggleLearned(b.skill) end)
-  c.parts={bg,c.heading,c.name,c.source,c.where,c.status,c.action,c.mark}
+  c.mark=button(panel,"Gelernt markieren",x+14+bw+7,387,kind=="wild" and 166 or 139,function(b) toggleLearned(b.skill) end)
+  c.parts={bg,accent,divider,c.heading,c.name,c.source,c.where,c.status,c.action,c.mark}
   return c
  end
- cards[1]=makeCard(22,403,"wild");cards[2]=makeCard(437,331,"trainer")
+ cards[1]=makeCard(22,423,"wild");cards[2]=makeCard(457,311,"trainer")
+ -- Rows are separate cards; the same controls still use the existing logic.
  for i=1,5 do
   local y=217+(i-1)*45
-  local r={title=left("",31,y,450,12,true),detail=left("",31,y+20,450,10)}
+  local r={bg=T.box(panel,22,y-4,746,42,5,C.card,C.cardBorder,1),
+   title=left("",31,y,450,12,true,true,17),detail=left("",31,y+20,450,10,false,false,16)}
   r.mark=button(panel,"Als gelernt markieren",581,y+5,186,function(b) toggleLearned(b.skill) end)
   r.loc=button(panel,"Karte",493,y+5,78,function(b)
    local p=b.skill
@@ -583,7 +646,8 @@ local function build()
   rows[i]=r
  end
  destination=button(panel,"Gebietskarte öffnen",22,411,182,function(b) zoneMap(b.row) end)
- foot=left("",22,456,746,11)
+ footerBox=T.box(panel,22,443,746,37,6,C.card,C.cardBorder,1)
+ foot=left("",35,454,716,11,false,false,17)
  trainingLabel=button(panel,"Tiertraining öffnen",22,474,250,function() end)
  trainingLabel:SetEnabled(false);trainingLabel:Hide()
  if hunter and RegisterStateDriver and UnregisterStateDriver then

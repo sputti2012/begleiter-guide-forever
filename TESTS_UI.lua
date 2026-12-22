@@ -27,11 +27,15 @@ function widget:GetCenter() return self.x,self.y end
 function widget:SetScale(s) self.scale=s end
 function widget:GetEffectiveScale() return (self.scale or 1)*(self.parent and self.parent:GetEffectiveScale() or 1) end
 function widget:GetFont() return "Fonts/mock.ttf",12,"" end
-function widget:SetFont(_,size) assert(size>0);self.fontSize=size end
+function widget:SetFont(file,size) assert(size>0);self.fontSize=size;self.fontFile=file;return true end
+function widget:GetUnboundedStringWidth() return #(self.text or "") * (self.fontSize or 12)*.48 end
+function widget:SetFontString(f) self.fontString=f end
+function widget:SetTexCoord(...) self.coords={...} end
+function widget:SetVertexColor(...) self.color={...} end
 function widget:CopyFontObject() end
 function widget:CreateFontString() return new("FontString",self) end
-function widget:CreateTexture() return new("Texture",self) end
-function widget:SetText(t) self.text=t end
+function widget:CreateTexture(_,layer,_,sub) local t=new("Texture",self);t.layer,t.sublevel=layer,sub or 0;return t end
+function widget:SetText(t) self.text=t;if self.fontString then self.fontString.text=t end end
 function widget:SetScript(e,f) self.s[e]=f end
 function widget:HookScript(e,f) self.s[e]=f end
 function widget:RegisterEvent(e) self.events[e]=true end
@@ -39,7 +43,8 @@ function widget:IsShown() return self.shown end
 function widget:SetShown(x) if x then self:Show() else self:Hide() end end
 function widget:Show() if not self.shown then self.shown=true;if self.s.OnShow then self.s.OnShow(self) end end end
 function widget:Hide() if self.shown then self.shown=false;if self.s.OnHide then self.s.OnHide(self) end end end
-function widget:SetEnabled(v) self.enabled=v end
+function widget:IsEnabled() return self.enabled end
+function widget:SetEnabled(v) local old=self.enabled;self.enabled=v;if old~=v then local f=self.s[v and "OnEnable" or "OnDisable"];if f then f(self) end end end
 function widget:SetChecked(v) self.checked=v end
 function widget:GetChecked() return self.checked end
 function widget:SetMovable(v) self.movable=v end
@@ -47,9 +52,11 @@ function widget:StartMoving() assert(self.movable);self.moving=true end
 function widget:StopMovingOrSizing() self.moving=false end
 function widget:GetFrameLevel() return 1 end
 for _,name in ipairs({"SetFrameLevel","SetNormalFontObject","SetHighlightFontObject","SetDisabledFontObject","SetJustifyH",
- "SetWordWrap","SetMaxLines","SetTextColor","SetColorTexture","SetFrameStrata","SetClampedToScreen","EnableMouse",
+ "SetWordWrap","SetMaxLines","SetFrameStrata","SetClampedToScreen","EnableMouse",
  "SetBackdrop","SetBackdropColor","SetBackdropBorderColor","RegisterForDrag","Raise"}) do widget[name]=function() end end
 
+function widget:SetColorTexture(...) self.color={...} end
+function widget:SetTextColor(...) self.color={...} end
 UIParent=new("Frame");UIParent:SetSize(1920,1080)
 Minimap=new("Frame",UIParent);Minimap:SetSize(160,160)
 GameFontNormal,GameFontHighlight,GameFontDisable={},{},{}
@@ -79,7 +86,7 @@ Settings={RegisterCanvasLayoutCategory=function(box) opts=box;return {GetID=func
 local function load(db)
  frames={};BegleiterGuideDB=db
  local a={}
- for _,file in ipairs({"Data","Model","CornerResize","MinimapLauncher","UI"}) do assert(loadfile(""..file..".lua"))("BegleiterGuide",a) end
+ for _,file in ipairs({"Data","Model","CornerResize","MinimapLauncher","Theme","UI"}) do assert(loadfile(""..file..".lua"))("BegleiterGuide",a) end
  local f=frames[1];f.s.OnEvent(f,"PLAYER_LOGIN");return f
 end
 local function find(kind,ss,parent)
@@ -509,3 +516,28 @@ do
  assert(not secure.shown and not find("Button","Tiertraining öffnen (Vorschau)",guide).enabled)
 end
 print("Wildtierausbildung: sicherer Klick, Tab, Skalierung, Vorschau, Zauber, Tier und Kampf: OK")
+
+-- Design: custom standalone buttons, no Blizzard red template, selected tabs,
+-- hover, disabled colors, preserved unchanged actions and UIParent secure button.
+do
+ class,level,pet="HUNTER",22,true
+ local f=load({})
+ click(find("Button","BG",UIParent))
+ local guide=find("Frame",nil,UIParent)
+ local main=find("Button","Für dich",guide)
+ local skills=find("Button","Tierfähigkeiten",guide)
+ local locations=find("Button","Fundorte",guide)
+ assert(main.guideSelected and not skills.guideSelected and not locations.guideSelected)
+ assert(main.template==nil and skills.template==nil and main.guideStyle and main.guideFill~=skills.guideFill)
+ assert(main.guideLabel.color[1]>skills.guideLabel.color[1])
+ local title=find("FontString","Begleiter-Guide",guide)
+ assert(title.fontFile:find("GuideSans%-Bold.ttf") and title.fontSize>0)
+ local idle=skills.guideFill;skills.s.OnEnter(skills);assert(skills.guideFill~=idle)
+ skills.s.OnLeave(skills);assert(skills.guideFill==idle)
+ click(skills);assert(skills.guideSelected and not main.guideSelected)
+ local skillBtn=find("Button","Tiertraining öffnen",guide);assert(skillBtn and skillBtn.guideStyle)
+ click(locations);assert(locations.guideSelected and not skills.guideSelected)
+ click(main);assert(find("FontString","DEINE NÄCHSTEN LERNSCHRITTE",guide))
+ click(find("Button","×",guide));assert(not guide.shown)
+end
+print("Design: eigene Farben, Schrift, aktive Tabs, Hover, Bedienelemente und Schließen: OK")

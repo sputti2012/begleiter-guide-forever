@@ -1,11 +1,12 @@
 ## Interface: 16001
 ## Title: Begleiter-Guide
 ## Notes: Tierwahl und Lernwege für Jäger in WoW Forever (deutsch)
-## Version: 0.1.12
+## Version: 0.2.0
 ## OptionalDeps: OpenMap
 ## SavedVariablesPerCharacter: BegleiterGuideDB
 Data.lua
 Model.lua
 CornerResize.lua
 MinimapLauncher.lua
+Theme.lua
 UI.lua
