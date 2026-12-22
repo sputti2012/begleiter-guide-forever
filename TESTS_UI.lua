@@ -100,6 +100,8 @@ local f=load({manual={fake=1,claw=99}})
 assert(f.events.UNIT_LEVEL and not BegleiterGuideDB.manual.fake and not BegleiterGuideDB.manual.claw)
 assert(SLASH_BEGLEITERGUIDEOPTIONS1=="/begleiter" and SLASH_BEGLEITERGUIDEOPTIONS2=="/bgopt")
 assert(type(SlashCmdList.BEGLEITERGUIDEOPTIONS)=="function")
+assert(find("FontString","Chatbefehle: /begleiter oder /bgopt",opts))
+assert(find("FontString","Öffnen dieses Menü direkt.",opts))
 SlashCmdList.BEGLEITERGUIDEOPTIONS("")
 assert(openedCategory==1)
 openedCategory=nil

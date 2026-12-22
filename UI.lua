@@ -14,6 +14,7 @@ local trainingEpoch=0
 local tabButtons={}
 local trainingLabel, trainingAction, trainingActive, trainingX, trainingY, trainingScale
 local BEAST_TRAINING=5149
+local OPTIONS_COMMAND,OPTIONS_SHORT_COMMAND="/begleiter","/bgopt"
 local syncTraining
 
 local function readable(v,kind)
@@ -777,6 +778,8 @@ local function options()
  toggle("minimapCollector","Minimap-Knopf in OneForAll anzeigen",329,function()
   if setMinimapVisible then setMinimapVisible() end
  end)
+ label(box,"Chatbefehle: "..OPTIONS_COMMAND.." oder "..OPTIONS_SHORT_COMMAND,16,378,550,"GameFontNormal")
+ label(box,"Öffnen dieses Menü direkt.",16,400,550)
  category=Settings.RegisterCanvasLayoutCategory(box,"Begleiter-Guide");Settings.RegisterAddOnCategory(category)
 end
 local f=CreateFrame("Frame")
@@ -795,8 +798,8 @@ f:SetScript("OnEvent",function(self,event,unit)
   db.minimap=db.minimap~=false;db.locked=db.locked==true
   build();options()
   if SlashCmdList then
-   SLASH_BEGLEITERGUIDEOPTIONS1="/begleiter"
-   SLASH_BEGLEITERGUIDEOPTIONS2="/bgopt"
+   SLASH_BEGLEITERGUIDEOPTIONS1=OPTIONS_COMMAND
+   SLASH_BEGLEITERGUIDEOPTIONS2=OPTIONS_SHORT_COMMAND
    SlashCmdList.BEGLEITERGUIDEOPTIONS=openOptions
   end
   if hunter then
