@@ -452,3 +452,60 @@ useCollector:SetChecked(true);click(useCollector)
 assert(registered==firstBroker and registered.shown and not separate.shown)
 LibStub=nil
 print("Separater Knopf ist Standard; Menüwechsel ohne doppelte Symbole: OK")
+
+-- Direct player-clicked opening, not automatic teaching or combat actions.
+do
+ local combat,known=false,true
+ class,level,pet="HUNTER",22,true
+ InCombatLockdown=function() return combat end
+ Enum.SpellBookSpellBank.Player=0
+ C_SpellBook.IsSpellKnown=function(spell,bank) return spell==5149 and bank==0 and known end
+ local drivers={}
+ function widget:SetAttribute(key,value)
+  assert(not combat);self.attrs=self.attrs or {};self.attrs[key]=value
+ end
+ function RegisterStateDriver(w,state,expr)
+  assert(not combat and state=="visibility" and expr=="[combat] hide; show")
+  drivers[w]=expr;w:Show()
+ end
+ function UnregisterStateDriver(w,state)
+  assert(not combat and state=="visibility");drivers[w]=nil
+ end
+ local function setCombat(v,events)
+  combat=v
+  for w in pairs(drivers) do w:SetShown(not v) end
+  events.s.OnEvent(events,v and "PLAYER_REGEN_DISABLED" or "PLAYER_REGEN_ENABLED")
+ end
+ local events=load({})
+ local launcher=find("Button","BG",UIParent)
+ click(launcher)
+ local guide=find("Frame",nil,UIParent)
+ local secure
+ for _,w in ipairs(frames) do
+  if w.template=="SecureActionButtonTemplate" then secure=w end
+ end
+ assert(secure and secure.parent==UIParent and not secure.shown)
+ assert(secure.attrs.type1=="spell" and secure.attrs.spell==5149 and not secure.s.OnClick)
+ click(find("Button","Tierfähigkeiten",guide))
+ assert(secure.shown and drivers[secure] and secure.point[2]==UIParent)
+ assert(find("Button","Tiertraining öffnen",guide).enabled)
+ local before=secure.width
+ local bigger
+ for _,w in ipairs(frames) do if w.parent==opts and w.text=="+" then bigger=w;break end end
+ click(bigger);assert(secure.width>before)
+ known=false;events.s.OnEvent(events,"SPELLS_CHANGED")
+ assert(not secure.shown and not find("Button","Wildtierausbildung zuerst lernen",guide).enabled)
+ known=true;pet=false;events.s.OnEvent(events,"UNIT_PET","player")
+ assert(not secure.shown and not find("Button","Zuerst Begleiter rufen",guide).enabled)
+ pet=true;events.s.OnEvent(events,"UNIT_PET","player");assert(secure.shown)
+ setCombat(true,events)
+ assert(not secure.shown and not find("Button","Tiertraining (nach dem Kampf)",guide).enabled)
+ click(launcher);assert(not guide.shown)
+ setCombat(false,events);assert(not secure.shown and not drivers[secure])
+ click(launcher);click(find("Button","Tierfähigkeiten",guide));assert(secure.shown)
+ click(find("Button","Für dich",guide));assert(not secure.shown)
+ click(find("Button","Vorschau testen",opts))
+ click(find("Button","Tierfähigkeiten",guide))
+ assert(not secure.shown and not find("Button","Tiertraining öffnen (Vorschau)",guide).enabled)
+end
+print("Wildtierausbildung: sicherer Klick, Tab, Skalierung, Vorschau, Zauber, Tier und Kampf: OK")

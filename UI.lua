@@ -7,6 +7,9 @@ local WIDTH,HEIGHT=790,510
 local labels, buttonFonts={},{}
 local refresh
 local foot
+local trainingLabel, trainingAction, trainingActive, trainingX, trainingY, trainingScale
+local BEAST_TRAINING=5149
+local syncTraining
 
 local function readable(v,kind)
  return (not issecretvalue or not issecretvalue(v)) and type(v)==kind
@@ -85,6 +88,8 @@ local function place()
  local x,y=M.placement(w,h,WIDTH*s,HEIGHT*s,db.x,db.y)
  anchor:ClearAllPoints();anchor:SetPoint("CENTER",UIParent,"BOTTOMLEFT",x,y)
  panel:ClearAllPoints();panel:SetPoint("CENTER",anchor,"CENTER")
+ trainingX,trainingY,trainingScale=x,y,s
+ if syncTraining then syncTraining() end
 end
 local function apply(left,top)
  local w,h=UIParent:GetWidth(),UIParent:GetHeight()
@@ -142,6 +147,44 @@ local function button(parent,text,x,y,w,fn)
  end
  b:SetText(text);b:SetScript("OnClick",fn)
  return b
+end
+-- A real, user-clicked secure spell button opens Blizzard's training window.
+-- Keep it independent of the movable guide: the guide must not become protected.
+local function trainingKnown()
+ local bank=Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player
+ if not (bank and C_SpellBook) then return false end
+ return read("boolean",C_SpellBook.IsSpellKnown,BEAST_TRAINING,bank)==true
+     or read("boolean",C_SpellBook.IsSpellInSpellBook,BEAST_TRAINING,bank,false)==true
+end
+syncTraining=function()
+ if not trainingLabel then return end
+ local visible=panel:IsShown() and tab=="Tierfähigkeiten"
+ local combat=InCombatLockdown and InCombatLockdown()
+ local known=not preview and hunter and trainingKnown()
+ local pet=not preview and read("boolean",UnitExists,"pet")
+ local ready=visible and not combat and not dragging and known and pet and trainingAction and trainingX~=nil
+ trainingLabel:SetShown(visible)
+ trainingLabel:SetEnabled(not not ready)
+ if preview then trainingLabel:SetText("Tiertraining öffnen (Vorschau)")
+ elseif combat then trainingLabel:SetText("Tiertraining (nach dem Kampf)")
+ elseif not known then trainingLabel:SetText("Wildtierausbildung zuerst lernen")
+ elseif not pet then trainingLabel:SetText("Zuerst Begleiter rufen")
+ else trainingLabel:SetText("Tiertraining öffnen") end
+ if not trainingAction or combat then return end
+ if ready then
+  trainingAction:SetSize(250*trainingScale,29*trainingScale)
+  trainingAction:ClearAllPoints()
+  trainingAction:SetPoint("CENTER",UIParent,"BOTTOMLEFT",trainingX+(22+125-WIDTH/2)*trainingScale,trainingY+(HEIGHT/2-474-14.5)*trainingScale)
+  trainingAction:SetFrameLevel(panel:GetFrameLevel()+5)
+  if not trainingActive then
+   RegisterStateDriver(trainingAction,"visibility","[combat] hide; show")
+   trainingActive=true
+  end
+  trainingAction:Show()
+ else
+  if trainingActive then UnregisterStateDriver(trainingAction,"visibility");trainingActive=false end
+  trainingAction:Hide()
+ end
 end
 local function rect(x,y,w,h,r,g,b)
  local t=panel:CreateTexture(nil,"BACKGROUND")
@@ -415,7 +458,8 @@ local function rowText(i,title,detail,p,companion)
  if marked then row.mark:SetText(p.learned and "Zurücksetzen" or "Als gelernt markieren") end
 end
 refresh=function()
- if not panel or not panel:IsShown() then return end
+ if not panel then return end
+ if not panel:IsShown() then syncTraining();return end
  ctx=player()
  local level=ctx.level
  local phase=M.phase(ctx)
@@ -486,6 +530,7 @@ refresh=function()
   end
   foot:SetText(preview and "Vorschaudaten · Kartenaktion ist im Beispiel deaktiviert." or "Die Karte zeigt hinterlegte Positionen oder nur das Gebiet, keine Live-Spawnpunkte.")
  end
+ syncTraining()
 end
 
 local function build()
@@ -502,7 +547,7 @@ local function build()
  local grip=CreateFrame("Frame",nil,panel)
  grip:SetPoint("TOPLEFT");grip:SetSize(WIDTH-48,68)
  grip:EnableMouse(true);grip:RegisterForDrag("LeftButton")
- grip:SetScript("OnDragStart",function() if not db.locked and not dragging then dragging=true;panel:StartMoving() end end)
+ grip:SetScript("OnDragStart",function() if not db.locked and not dragging then dragging=true;syncTraining();panel:StartMoving() end end)
  grip:SetScript("OnDragStop",stopMove)
  local close=CreateFrame("Button",nil,panel,"UIPanelCloseButton");close:SetPoint("TOPRIGHT",-4,-4)
  for i,name in ipairs({"Für dich","Tierfähigkeiten","Fundorte"}) do
@@ -539,12 +584,22 @@ local function build()
  end
  destination=button(panel,"Gebietskarte öffnen",22,411,182,function(b) zoneMap(b.row) end)
  foot=left("",22,456,746,11)
+ trainingLabel=button(panel,"Tiertraining öffnen",22,474,250,function() end)
+ trainingLabel:SetEnabled(false);trainingLabel:Hide()
+ if hunter and RegisterStateDriver and UnregisterStateDriver then
+  trainingAction=CreateFrame("Button",nil,UIParent,"SecureActionButtonTemplate")
+  trainingAction:SetFrameStrata("DIALOG");trainingAction:EnableMouse(true)
+  trainingAction:RegisterForClicks("LeftButtonDown","LeftButtonUp")
+  trainingAction:SetAttribute("type1","spell")
+  trainingAction:SetAttribute("spell",BEAST_TRAINING)
+  trainingAction:Hide()
+ end
  stopCornerResize=A.installCornerResize(panel,WIDTH,HEIGHT,M.scale,function(size,left,top)
   db.window=size
   apply(left,top)
  end,function() if syncSizeLabels then syncSizeLabels() end end)
  panel:SetScript("OnShow",function() apply();refresh() end)
- panel:SetScript("OnHide",function() markTarget=nil;updateMarker();stopCornerResize();stopMove();preview=false;tab="Für dich";focus=nil end)
+ panel:SetScript("OnHide",function() syncTraining();markTarget=nil;updateMarker();stopCornerResize();stopMove();preview=false;tab="Für dich";focus=nil end)
  panel:Hide();apply()
 end
 local function options()
@@ -614,7 +669,7 @@ f:SetScript("OnEvent",function(self,event,unit)
    setMinimapVisible=setVisible
   end
   for _,name in ipairs({"PLAYER_LEVEL_UP","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","UNIT_PET","UNIT_LEVEL",
-                          "SPELLS_CHANGED","SPELL_TEXT_UPDATE","DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED"}) do self:RegisterEvent(name) end
+                          "SPELLS_CHANGED","SPELL_TEXT_UPDATE","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED"}) do self:RegisterEvent(name) end
  elseif event=="DISPLAY_SIZE_CHANGED" or event=="UI_SCALE_CHANGED" then apply()
  elseif event~="UNIT_PET" and event~="UNIT_LEVEL" or readable(unit,"string") and (unit=="player" or unit=="pet") then
   refresh()
