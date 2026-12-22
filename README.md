@@ -16,7 +16,7 @@ Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere 
 
 **Fenstergröße:** Ziehe den kleinen Griff unten rechts. Das Fenster skaliert im gleichen Seitenverhältnis und speichert die Größe. Die Schriftgröße änderst du separat im Menü. Der Griff funktioniert auch bei gesperrter Fensterposition.
 
-**Minimap:** Standardmäßig sitzt der Knopf separat am Kartenrand, wo OneForAll ihn nicht einsammelt. Außerhalb des Kampfs lässt er sich mit gedrückter linker Maustaste am Kartenrand verschieben. Im Addon-Menü kannst du ihn ausblenden oder mit **Minimap-Knopf in OneForAll anzeigen** den Sammler-Modus wählen. Wenn die optionalen Bibliotheken dafür nicht verfügbar sind, bleibt der eigene Knopf sichtbar.
+**Minimap:** Das goldene Pfotensymbol sowie die Pfoten- und Buchmarker auf der Weltkarte sind eigene Grafiken.  Standardmäßig sitzt der Knopf separat am Kartenrand, wo OneForAll ihn nicht einsammelt. Außerhalb des Kampfs lässt er sich mit gedrückter linker Maustaste am Kartenrand verschieben. Im Addon-Menü kannst du ihn ausblenden oder mit **Minimap-Knopf in OneForAll anzeigen** den Sammler-Modus wählen. Wenn die optionalen Bibliotheken dafür nicht verfügbar sind, bleibt der eigene Knopf sichtbar.
 
 ## Funktionsumfang
 

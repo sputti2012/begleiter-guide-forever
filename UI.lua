@@ -285,7 +285,7 @@ local function updateMarker()
  marker:SetFrameLevel(math.max(c:GetFrameLevel()+100,artTop+4))
  marker:ClearAllPoints()
  marker:SetPoint("CENTER",c,"TOPLEFT",w*x,-h*y)
- marker.icon:SetTexture(t.area and "Interface/Icons/Ability_Hunter_BeastTaming" or "Interface/Icons/INV_Misc_Book_09")
+ marker.icon:SetTexture(t.area and "Interface/AddOns/BegleiterGuide/Media/MinimapIcon.tga" or "Interface/AddOns/BegleiterGuide/Media/TrainerIcon.tga")
  marker.caption:SetText(t.label)
  marker:Show()
  return true
@@ -727,7 +727,7 @@ f:SetScript("OnEvent",function(self,event,unit)
   build();options()
   if hunter then
    local _, setVisible=A.createMinimapLauncher("BegleiterGuideLauncher","BG","Begleiter-Guide",
-    "Interface/Icons/Ability_Hunter_BeastTaming",db,math.pi*1.25,function()
+    "Interface/AddOns/BegleiterGuide/Media/MinimapIcon.tga",db,math.pi*1.25,function()
      if panel:IsShown() then panel:Hide() else show(false) end
     end)
    setMinimapVisible=setVisible

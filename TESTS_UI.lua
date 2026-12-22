@@ -181,14 +181,14 @@ click(find("Button","Fundgebiet zeigen",panel))
 assert(opened and mapID==1436, "Westfall mit 1436 muss sich direkt öffnen")
 local pin=find("Frame",nil,canvas)
 assert(pin.isGuideMapMarker and pin.point[4]==320 and math.abs(pin.point[5]+486)<1e-8)
-assert(pin.caption.text=="Südwestküste")
+assert(pin.caption.text=="Südwestküste" and pin.icon.texture=="Interface/AddOns/BegleiterGuide/Media/MinimapIcon.tga")
 canvas:SetSize(500,400);canvas.s.OnSizeChanged(canvas)
 assert(pin.point[4]==160 and math.abs(pin.point[5]+324)<1e-8)
 WorldMapFrame:SetMapID(1453);assert(not pin.shown)
 WorldMapFrame:SetMapID(1436);assert(pin.shown)
 click(find("Button","Für dich",panel));skipNextMap=true
 click(find("Button","Trainer finden",panel));skipNextMap=false
-assert(mapID==1453 and pin.shown and pin.caption.text=="Karrina Mekenda")
+assert(mapID==1453 and pin.shown and pin.caption.text=="Karrina Mekenda" and pin.icon.texture=="Interface/AddOns/BegleiterGuide/Media/TrainerIcon.tga")
 assert(math.abs(pin.point[4]-337)<1e-8 and math.abs(pin.point[5]+147.2)<1e-8)
 -- OpenMap composes Stormwind over an Elwynn host map; structured city info may
 -- not be readable at all. The public OpenMap projection must still set a pin.
@@ -391,7 +391,7 @@ print("Login, Minimap, Lernstatus, Karten-ID-Fallback, Skalierung und Vorschau: 
 local registered, state
 local lib = {
  Register=function(_, name, data, config)
-  assert(name=="BegleiterGuideLauncher" and data.type=="launcher" and data.icon)
+  assert(name=="BegleiterGuideLauncher" and data.type=="launcher" and data.icon=="Interface/AddOns/BegleiterGuide/Media/MinimapIcon.tga")
   registered=CreateFrame("Button","LibDBIcon10_"..name,Minimap)
   state=config
   registered:SetShown(not state.hide)
@@ -541,3 +541,6 @@ do
  click(find("Button","×",guide));assert(not guide.shown)
 end
 print("Design: eigene Farben, Schrift, aktive Tabs, Hover, Bedienelemente und Schließen: OK")
+
+assert(separate and separate.texture=="Interface/AddOns/BegleiterGuide/Media/MinimapIcon.tga")
+print("Eigenes Minimap-Icon in Standalone und OneForAll: OK")

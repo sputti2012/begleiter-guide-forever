@@ -62,9 +62,11 @@ local function createStandaloneLauncher(name, label, title, icon, db, defaultAng
     button:SetHighlightTexture("Interface/Buttons/ButtonHilight-Square","ADD")
     button:RegisterForClicks("LeftButtonUp")
     button:RegisterForDrag("LeftButton")
-    -- Label is a backup if a client doesn't load the game texture.
-    local text=button:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-    text:SetPoint("BOTTOM",button,"BOTTOM",0,1);text:SetText(label)
+    -- An original bundled icon is readable by itself; keep the initials as a fallback only.
+    if not icon then
+        local text=button:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+        text:SetPoint("BOTTOM",button,"BOTTOM",0,1);text:SetText(label)
+    end
 
     if type(db.minimapAngle)~="number" or db.minimapAngle~=db.minimapAngle
        or math.abs(db.minimapAngle)==math.huge then db.minimapAngle=defaultAngle end
