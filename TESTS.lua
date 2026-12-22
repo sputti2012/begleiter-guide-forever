@@ -1,5 +1,5 @@
 local A={}
-for _,file in ipairs({"Data","Model","Training"}) do assert(loadfile(""..file..".lua"))("BegleiterGuide",A) end
+for _,file in ipairs({"Data","Model","AmmoData","Ammo","Training"}) do assert(loadfile(""..file..".lua"))("BegleiterGuide",A) end
 local M,D=A.model,A.data
 assert(#D.beasts>=15)
 for _,b in ipairs(D.beasts) do
@@ -159,3 +159,63 @@ do
  assert(T.scan(c,k));costs=T.currentCosts(c);assert(costs.claw[3]==nil)
 end
 print("Kostensicherheit: leere, widersprüchliche und vorübergehend unlesbare Daten: OK")
+
+-- Ammunition: known vendor records, correct rank and weapon class, exact
+-- distance on a common world map, safe fallback without a common projection.
+do
+ local F=A.ammo
+ local ids,zones={},{}
+ for _,row in ipairs(D.ammoVendors) do
+  assert(not ids[row.npc] and row.ammo and D.mapAliases[row.zone]==row.map)
+  ids[row.npc]=true;zones[row.map]=true
+  assert(row.x>=0 and row.x<=1 and row.y>=0 and row.y<=1)
+  assert(#row.items>0)
+  for _,id in ipairs(row.items) do assert(F.items[id]) end
+ end
+ local count=0;for _ in pairs(zones) do count=count+1 end
+ assert(#D.ammoVendors==78 and count==34 and not ids[3322] and not ids[13217])
+ local sub=3
+ GetInventoryItemID=function(_,slot) assert(slot==18);return 123 end
+ GetInventorySlotInfo=function(name) assert(name=="RangedSlot");return 18 end
+ C_Item={GetItemInfoInstant=function(id)assert(id==123);return id,"Weapon","Weapon","",1,2,sub end}
+ assert(F.weapon()=="bullet");sub=2;assert(F.weapon()=="arrow");sub=18;assert(F.weapon()=="arrow");sub=16;assert(not F.weapon())
+ C_Item.GetItemInfoInstant=function()error("unreadable")end;assert(not F.weapon())
+ C_Item.GetItemNameByID=function()return nil end;assert(F.itemName(2519)=="Kugeln (Stufe 10)")
+ local row={items={2512,2515,3030,11285,2516,2519,3033,11284}}
+ assert(F.bestStock(row,"arrow",1)==2512 and F.bestStock(row,"arrow",24)==2515)
+ assert(F.bestStock(row,"bullet",25)==3033 and F.bestStock(row,"bullet",60)==11284)
+ local map,px,py=1453,.618,.362
+ local function vec(x,y)return {GetXY=function()return x,y end}end
+ CreateVector2D=vec
+ C_Map={
+  GetPlayerMapPosition=function(id,unit)assert(id==map and unit=="player");return vec(px,py) end,
+  GetWorldPosFromMapPos=function(id,p)
+   local x,y=p:GetXY()
+   if id==1453 then return 0,vec(x*1000,y*1000) end
+   if id==1436 then return 0,vec(5000+x*1000,5000+y*1000) end
+   if id==1457 then return 1,vec(x*1000,y*1000) end
+   if id==1419 then return 0,vec(5500+x*1000,5500+y*1000) end
+  end,
+  GetMapWorldSize=function()return 1000,1000 end,
+ }
+ IsInInstance=function()return false end
+ local ctx={level=22,faction="Alliance",activeMap=map}
+ local r=F.nearest(ctx,"bullet")
+ assert(r.row.npc==5510 and r.item==2519 and r.yards<1)
+ px,py=.584,.69
+ r=F.nearest(ctx,"arrow");assert(r.row.npc==1297 and r.item==2515)
+ ctx.level=40;r=F.nearest(ctx,"arrow");assert(r.row.npc==1298 and r.item==11285)
+ map=1419;ctx.activeMap=map;px,py=.05,.03
+ r=F.nearest(ctx,"bullet");assert(r.row.map==1436 and r.yards>0,"cross-zone fallback")
+ -- Coincident coordinates on another continent must not win.
+ map=1457;ctx.activeMap=map;px,py=.584,.69
+ r=F.nearest(ctx,"arrow");assert(r and r.row.map==1457)
+ C_Map.GetWorldPosFromMapPos=nil;C_Map.GetMapWorldSize=nil
+ r=F.nearest(ctx,"arrow");assert(r and not r.yards and r.row.map==1457)
+ ctx.faction="Horde";assert(not F.nearest(ctx,"arrow"));ctx.faction="Alliance"
+ IsInInstance=function()return true end;assert(not F.nearest(ctx,"arrow"))
+ IsInInstance=function()return false end
+ C_Map.GetPlayerMapPosition=function()return nil end;assert(not F.nearest(ctx,"arrow"))
+ C_Map.GetPlayerMapPosition=function()return vec(0,0) end;assert(not F.nearest(ctx,"arrow"))
+end
+print("Munition: 78 Händler, 34 Karten, Waffenklasse, Ränge, Kontinent und sichere Entfernungs-Fallbacks: OK")

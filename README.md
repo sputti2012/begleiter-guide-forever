@@ -1,10 +1,10 @@
 # Begleiter-Guide für WoW Forever
 
-**0.3.2 · Deutsch · Allianz, Stufe 1–60 · Trainer- und Tierfundortkarte live bestätigt; Lernerkennung noch nicht vollständig live geprüft**
+**0.4.0 · Deutsch · Allianz, Stufe 1–60 · Munitionshändler-Suche offline geprüft, Live-Test steht aus**
 
 Die Oberfläche verwendet ein eigenes dunkles Braun-Gold-Design mit aktiven Tabs, abgerundeten Karten und skalierbarer Sans-Serif-Schrift. Die Spiel-Oberflächen anderer Addons bleiben unverändert.
 
-Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere passt zum Leveln? Wo lerne ich die nächste Fähigkeit? DaylightUI ist nicht erforderlich.
+Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere passt zum Leveln? Wo lerne ich die nächste Fähigkeit? Wo kann ich Munition kaufen? DaylightUI ist nicht erforderlich.
 
 ![Designentwurf mit Beispieldaten](docs/vorschau.png)
 
@@ -12,19 +12,21 @@ Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere 
 
 1. [Installations-ZIP](download/Begleiter-Guide.zip) entpacken und den enthaltenen Ordner `BegleiterGuide` direkt nach `Interface/AddOns` der **WoW-Forever**-Installation kopieren.
 2. In der Charakterauswahl aktivieren. Mit einem Jäger öffnet das Begleiter-Symbol an der Minimap oder im Sammler das Fenster.
-3. **Optionen → AddOns → Begleiter-Guide** (oder `/begleiter` bzw. `/bgopt` im Chat): Vorschau, Minimap, Größen getrennt von 85–140 %, Fensterposition sperren oder zentrieren. Die Einstellungen und manuelle Notizen bleiben auf dem Gerät pro Charakter gespeichert.
+3. Bei neuen Versionen mit zusätzlichen Dateien das Spiel vollständig beenden und neu starten. **Optionen → AddOns → Begleiter-Guide** (oder `/begleiter` bzw. `/bgopt` im Chat): Vorschau, Minimap, Größen getrennt von 85–140 %, Fensterposition sperren oder zentrieren. Die Einstellungen und manuelle Notizen bleiben auf dem Gerät pro Charakter gespeichert.
 
 **Fenstergröße:** Ziehe den kleinen Griff unten rechts. Das Fenster skaliert im gleichen Seitenverhältnis und speichert die Größe. Die Schriftgröße änderst du separat im Menü. Der Griff funktioniert auch bei gesperrter Fensterposition.
 
-**Minimap:** Das goldene Pfotensymbol sowie die Pfoten- und Buchmarker auf der Weltkarte sind eigene Grafiken.  Standardmäßig sitzt der Knopf separat am Kartenrand, wo OneForAll ihn nicht einsammelt. Außerhalb des Kampfs lässt er sich mit gedrückter linker Maustaste am Kartenrand verschieben. Im Addon-Menü kannst du ihn ausblenden oder mit **Minimap-Knopf in OneForAll anzeigen** den Sammler-Modus wählen. Wenn die optionalen Bibliotheken dafür nicht verfügbar sind, bleibt der eigene Knopf sichtbar.
+**Minimap:** Das goldene Pfotensymbol sowie die Pfoten-, Buch- und Munitionsmarker auf der Weltkarte sind eigene Grafiken.  Standardmäßig sitzt der Knopf separat am Kartenrand, wo OneForAll ihn nicht einsammelt. Außerhalb des Kampfs lässt er sich mit gedrückter linker Maustaste am Kartenrand verschieben. Im Addon-Menü kannst du ihn ausblenden oder mit **Minimap-Knopf in OneForAll anzeigen** den Sammler-Modus wählen. Wenn die optionalen Bibliotheken dafür nicht verfügbar sind, bleibt der eigene Knopf sichtbar.
 
 **DaylightUI und OneForAll gleichzeitig:** Beide Addons können Minimap-Symbole sammeln. Fehlt das Begleiter-Symbol in der goldenen „1“, öffne `/dui` → **Minikarte und Infos → Minikarte**, deaktiviere **Schublade für Addon-Buttons** (englisch: *Addon button drawer*) und lade mit `/reload` neu. Dadurch übernimmt OneForAll die Symbole wieder; DaylightUI bleibt aktiv. Dieser Weg wurde im Spiel bestätigt. Alternativ kannst du die DaylightUI-Schublade statt OneForAll verwenden. Der Guide ändert die Einstellungen anderer Addons nicht.
 
 ## Funktionsumfang
 
+- **Munition kaufen:** Im Reiter **Für dich** öffnet die Schaltfläche oben rechts eine kompakte Ansicht unter **Fundorte**. Ausgerüsteter Bogen bzw. Armbrust → Pfeile; Schusswaffe → Kugeln. Bei unbekannter Waffe lässt sich die Munitionsart wählen. Unter den 78 bekannten Allianz- und neutralen Händlern in 34 Gebieten wird der nächstgelegene mit brauchbarer, gewöhnlicher Munition für deine Stufe gesucht. Der Guide nennt dessen beste nutzbare hinterlegte Munition, Koordinaten und, wenn vergleichbar, die Luftlinienentfernung in Yards. Eine niedrigere Munitionsstufe bedeutet nicht die beste Munition insgesamt. **Neu suchen** aktualisiert die Position; **Karte** setzt den eigenen, per Rechtsklick entfernbaren Munitionsmarker. Gebietswechsel werden berücksichtigt, soweit die Spiel-API vergleichbare Weltkoordinaten liefert; andernfalls nur eine lokale Schätzung oder eine entsprechende Meldung. Keine Wegberechnung, keine Gewähr für Händlerbestand, Ruf oder Erreichbarkeit, keine Munitionswarnung, kein Kauf und keine Änderungen am Ausrüstungszustand. Neue Daten und Anzeige sind offline geprüft; der Ingame-Test steht noch aus. Datenquelle und Lizenz siehe unten.
+
 - **Intelligenter Lernstatus:** Öffne einmal die originale Wildtierausbildung mit deinem aktiven Begleiter. Sichtbare, eindeutig erkannte Ränge werden als vom Jäger gelernt pro Charakter gespeichert; das aktive Tier wird weiterhin separat geprüft. Beim frisch gezähmten Tier wird ein bereits vorhandener Rang deshalb ausdrücklich vom noch offenen Jäger-Lernstand unterschieden. Eindeutige Lernmeldungen des Spiels mit Rang oder geprüfter Zauber-ID werden ebenfalls erkannt. Fehlende oder ausgefilterte Ränge werden nicht als ungelernte Ränge ausgegeben. Kein automatischer Trainingskauf, kein Ändern der Filter.
 - **Ausbildungspunkte:** Freie Punkte werden aus dem Spielclient gelesen. Nach Öffnen des Tiertrainings werden verfügbare, eindeutig zugeordnete Rangkosten für das aktuelle Tier berücksichtigt, sofern dessen Zähler und Tierbuch lesbar sind. Bei einem Tierwechsel, geändertem Fähigkeitsstand, widersprüchlichen oder nicht mehr lesbaren Trainerdaten werden alte Kosten verworfen. Ein im Spiel nicht verfügbares Training wird nicht allein anhand der Punkte als verfügbar dargestellt.
-- **Nächstes Upgrade:** Die Übersicht zeigt die nächste Tierstufe mit einem passenden Fähigkeitsrang, bei Lerntieren ggf. zusätzlich die notwendige Jägerstufe. Neue Fähigkeiten, Punktestand und Lernstatus sind offline geprüft; der Ingame-Test der neuen Funktionen steht noch aus.
+- **Nächstes Upgrade:** Die Übersicht zeigt die nächste Tierstufe mit einem passenden Fähigkeitsrang, bei Lerntieren ggf. zusätzlich die notwendige Jägerstufe. Neue Fähigkeiten, Punktestand und Lernstatus sind offline geprüft; Teile wurden bereits im Spiel bestätigt.
 
 - Stufe 1–9: Vorbereitung auf die Zähmquest. Ab Stufe 10: Tierwahl und Lernwege bis Stufe 60. Für Zwerge ist Grif Wildheart in Kharanos als Einstieg hinterlegt.
 - Liest Jägerlevel, Zone und das aktive Tier, wenn der Client die Daten freigibt. Die kuratierte Liste empfiehlt vor allem Bären und Katzen; für Lernränge sind weitere Tierfamilien enthalten.
@@ -39,6 +41,9 @@ Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere 
 `lua TESTS.lua` und `lua TESTS_UI.lua` im Projektordner. Die zweite Datei simuliert die benutzten WoW-Schnittstellen. Live zuerst **BG**, Kartenansicht, einen echten Rang im Tierzauberbuch und das Speichern von Größen und Fensterposition prüfen. Die Anzeige vorhandener Lernränge hängt von den im Client lesbaren Namens- und Rangfeldern ab.
 
 ## Hinweise und Datenquellen
+
+- **Munitionshändler:** Ausgewählte Händlerdaten aus [FindingAmmo 1.1.1 von Icekei](https://www.curseforge.com/wow/addons/findingammos/files/10344638), veröffentlicht unter MIT; dort als Datenquelle Wowhead WoW Forever (11.12.2026) genannt. Die Liste wurde auf Allianz/neutrale Verkäufer und gewöhnliche Munition begrenzt. Keine Übernahme der Benutzeroberfläche oder Programmlogik. [MIT-Lizenz und Urheberhinweis](Media/AMMO-DATA-LICENSE.txt). Händlerpositionen und Angebote sind nicht vollständig in unserem Client nachgeprüft.
+- Entfernungs- und Gegenstandsschnittstellen: [Forever Map API](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/MapDocumentation.lua), [Forever Item API](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/ItemDocumentation.lua).
 
 Kostenloses, inoffizielles Fanprojekt. Nicht von Blizzard oder DaylightUI entwickelt, unterstützt oder freigegeben. Keine Garantie für Vollständigkeit, richtige Empfehlungen oder künftige Versionskompatibilität. Die gesetzliche Haftung bleibt unberührt.
 

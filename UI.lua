@@ -2,7 +2,9 @@ local _, A = ...
 local unpack=unpack or table.unpack
 local M,D,T=A.model,A.data,A.theme
 local C=T.color
-local Training=A.training
+local Training,Ammo=A.training,A.ammo
+local ammoView,ammoOverride=false,nil
+local ammoButton,ammoRefresh,ammoArrows,ammoBullets
 local db, panel, anchor, setMinimapVisible, category, ctx
 local stopCornerResize, syncSizeLabels
 local preview, dragging, tab, hunter=false,false,"Für dich",false
@@ -248,7 +250,7 @@ local function left(text,x,y,w,size,gold,bold,cap)
 end
 local function show(asPreview)
  if not asPreview and not hunter then return end
- if preview~=asPreview then tab="Für dich" end
+ if preview~=asPreview then tab="Für dich";ammoView=false;ammoOverride=nil end
  preview=asPreview
  if panel:IsShown() then refresh() else panel:Show() end
  if panel.Raise then panel:Raise() end
@@ -312,6 +314,7 @@ updateMarker=function()
    GameTooltip:AddLine(("%s · %s"):format(zoneName(markTarget.zone),
     (("%.1f / %.1f"):format(100*markTarget.x,100*markTarget.y):gsub("%.",","))))
    if markTarget.area then GameTooltip:AddLine("Ungefähres Suchgebiet, kein Live-Spawnpunkt.",.82,.77,.69) end
+   if markTarget.ammo then GameTooltip:AddLine("Bekannter Munitionshändler; Angebot vor Ort prüfen.",.82,.77,.69) end
    GameTooltip:AddLine("Rechtsklick: Markierung entfernen",.95,.79,.53)
    GameTooltip:Show()
   end)
@@ -331,7 +334,7 @@ updateMarker=function()
  marker:SetFrameLevel(math.max(c:GetFrameLevel()+100,artTop+4))
  marker:ClearAllPoints()
  marker:SetPoint("CENTER",c,"TOPLEFT",w*x,-h*y)
- marker.icon:SetTexture(t.area and "Interface/AddOns/BegleiterGuide/Media/MinimapIcon.tga" or "Interface/AddOns/BegleiterGuide/Media/TrainerIcon.tga")
+ marker.icon:SetTexture(t.ammo and "Interface/AddOns/BegleiterGuide/Media/AmmoIcon.tga" or t.area and "Interface/AddOns/BegleiterGuide/Media/MinimapIcon.tga" or "Interface/AddOns/BegleiterGuide/Media/TrainerIcon.tga")
  if marker.guideTarget~=t then hideMarkerTooltip(marker);marker.guideTarget=t end
  marker.caption:SetText(t.label)
  marker:Show()
@@ -369,7 +372,7 @@ local function watchMap()
 end
 local function showMapResult(row,id,opened)
  local x,y,label,area=M.mapLocation(row)
- markTarget=opened and id and x and {id=id,zone=row.zone,x=x,y=y,label=label,area=area} or nil
+ markTarget=opened and id and x and {id=id,zone=row.zone,x=x,y=y,label=label,area=area,ammo=row.ammo} or nil
  syncMarkerButton()
  if markTarget then
   watchMap()
@@ -515,7 +518,7 @@ local function status(p)
 end
 local function focusSource(row,isTrainer)
  if not row then return end
- tab="Fundorte";focus={row=row,trainer=isTrainer};refresh()
+ tab="Fundorte";ammoView=false;focus={row=row,trainer=isTrainer};refresh()
  zoneMap(row)
 end
 local toggleLearned
@@ -627,7 +630,10 @@ refresh=function()
   tag:SetText("")
  end
  local main=tab=="Für dich"
- local starterHelp=phase=="prepare" or (supported and not ctx.pet and level==10)
+ local starterHelp=not ammoView and (phase=="prepare" or (supported and not ctx.pet and level==10))
+ ammoButton:SetShown(main and (supported or phase=="prepare"))
+ ammoButton:SetEnabled(not preview)
+ ammoRefresh:SetShown(ammoView);ammoArrows:Hide();ammoBullets:Hide()
  overviewHeading:SetShown(main and supported and not starterHelp)
  footerBox:SetShown(main and supported and not starterHelp)
  local upcoming=main and supported and not starterHelp and M.nextUpgrade(ctx)
@@ -644,7 +650,32 @@ refresh=function()
  setCardVisible(cards[2],main and supported and not starterHelp)
  for i=1,#rows do rowText(i) end
  destination:SetShown(false);destination.row=nil
- if starterHelp then
+ if ammoView then
+  local kind,why=Ammo.weapon()
+  kind=ammoOverride or kind
+  if not kind then
+   rowText(1,"Munition kaufen",why or "Munitionsart nicht erkannt")
+   rowText(2,"Munition wählen","Pfeile für Bogen / Armbrust, Kugeln für Schusswaffen.")
+   ammoArrows:Show();ammoBullets:Show()
+   foot:SetText("Wähle die Munition, nach der du suchen möchtest.")
+  else
+   local result,reason=Ammo.nearest(ctx,kind)
+   local kindText=kind=="arrow" and "Pfeile" or "Kugeln"
+   if result then
+    local v=result.row
+    local coords=("%.1f / %.1f"):format(v.x*100,v.y*100):gsub("%.",",")
+    rowText(1,"Nächster bekannter Händler · "..kindText,v.name.." · "..zoneName(v.zone),nil,v)
+    rowText(2,"Passende Munition",Ammo.itemName(result.item).." · ab Jägerstufe "..result.rank)
+    rowText(3,"Fundort",zoneName(v.zone).." · "..coords)
+    local dist=result.yards and ("Ca. %d Yards Luftlinie"):format(math.floor(result.yards+.5)) or "Im Gebiet · Kartenabstand geschätzt"
+    rowText(4,"Entfernung",dist)
+    foot:SetText("Bekannte Händlerposition · keine Wegstrecke oder Live-Bestandsprüfung.")
+   else
+    rowText(1,"Munition kaufen · "..kindText,reason or "Kein passender Händler gefunden.")
+    foot:SetText("Die Suche nutzt deine aktuelle Position und bekannte Händlerdaten.")
+   end
+  end
+ elseif starterHelp then
   rowText(1,"Jägerquest zum Zähmen",unlock and (unlock.name.." · "..unlock.where) or "Auf Stufe 10 bei deinem Jäger-Ausbilder nach der Quest fragen.")
   rowText(2,"Danach","Ein Tier auf deinem Level oder darunter zähmen.")
   if starter then rowText(3,"Fürs Solo-Leveln",describe(starter,false).." · "..zoneName(starter.zone),nil,starter) end
@@ -712,9 +743,13 @@ local function build()
  grip:SetScript("OnDragStop",stopMove)
  button(panel,"×",WIDTH-42,17,25,function() panel:Hide() end,true,25)
  for i,name in ipairs({"Für dich","Tierfähigkeiten","Fundorte"}) do
-  tabButtons[name]=button(panel,name,22+(i-1)*153,82,145,function() tab=name;focus=nil;refresh() end,true)
+  tabButtons[name]=button(panel,name,22+(i-1)*153,82,145,function() tab=name;focus=nil;ammoView=false;ammoOverride=nil;refresh() end,true)
  end
  button(panel,"Einstellungen",481,82,148,openOptions,true)
+ ammoButton=button(panel,"Munition kaufen",639,82,129,function()
+  tab="Fundorte";focus=nil;ammoView=true;ammoOverride=nil;refresh()
+ end)
+ ammoButton:Hide()
  T.box(panel,22,123,746,77,7,C.card,C.cardBorder,1)
  T.box(panel,35,138,43,43,7,{.13,.16,.11,1},C.greenBorder,3)
  T.paw(panel,43,146,27,C.greenText)
@@ -742,7 +777,7 @@ local function build()
   local bw=kind=="wild" and 164 or 137
   c.action=button(panel,kind=="trainer" and "Trainer finden" or "Fundgebiet zeigen",x+14,387,bw,
     function(b)
-     if b.toTraining then tab="Tierfähigkeiten";focus=nil;refresh() else focusSource(b.row,kind=="trainer") end
+     if b.toTraining then tab="Tierfähigkeiten";focus=nil;ammoView=false;refresh() else focusSource(b.row,kind=="trainer") end
     end)
   c.mark=button(panel,"Gelernt markieren",x+14+bw+7,387,kind=="wild" and 166 or 139,function(b) toggleLearned(b.skill) end)
   c.parts={bg,accent,divider,c.heading,c.name,c.source,c.where,c.status,c.action,c.mark}
@@ -764,6 +799,9 @@ local function build()
  end
  destination=button(panel,"Gebietskarte öffnen",22,411,182,function(b) zoneMap(b.row) end)
  clearMarkerButton=button(panel,"Markierung entfernen",214,411,185,function() clearMarker(false) end);clearMarkerButton:Hide()
+ ammoRefresh=button(panel,"Neu suchen",411,411,130,function() refresh() end);ammoRefresh:Hide()
+ ammoArrows=button(panel,"Pfeile",22,365,136,function() ammoOverride="arrow";refresh() end);ammoArrows:Hide()
+ ammoBullets=button(panel,"Kugeln",169,365,136,function() ammoOverride="bullet";refresh() end);ammoBullets:Hide()
  footerBox=T.box(panel,22,443,746,53,6,C.card,C.cardBorder,1)
  foot=left("",35,451,716,11,false,false,17)
  nextUpgrade=left("",35,475,716,11,true,true,17);nextUpgrade:Hide()
@@ -782,7 +820,7 @@ local function build()
   apply(left,top)
  end,function() if syncSizeLabels then syncSizeLabels() end end)
  panel:SetScript("OnShow",function() apply();refresh() end)
- panel:SetScript("OnHide",function() syncTraining();stopCornerResize();stopMove();preview=false;tab="Für dich";focus=nil;syncMarkerButton() end)
+ panel:SetScript("OnHide",function() syncTraining();stopCornerResize();stopMove();preview=false;tab="Für dich";focus=nil;ammoView=false;ammoOverride=nil;syncMarkerButton() end)
  panel:Hide();apply()
 end
 local function options()
@@ -862,7 +900,7 @@ f:SetScript("OnEvent",function(self,event,unit)
     end)
    setMinimapVisible=setVisible
   end
-  for _,name in ipairs({"PLAYER_LEVEL_UP","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","UNIT_PET","UNIT_LEVEL",
+  for _,name in ipairs({"PLAYER_LEVEL_UP","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","PLAYER_EQUIPMENT_CHANGED","UNIT_PET","UNIT_LEVEL",
                           "SPELLS_CHANGED","SPELL_TEXT_UPDATE","TRAINER_SHOW","TRAINER_UPDATE","TRAINER_CLOSED","CHAT_MSG_SYSTEM","UNIT_PET_TRAINING_POINTS","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED"}) do self:RegisterEvent(name) end
  elseif event=="DISPLAY_SIZE_CHANGED" or event=="UI_SCALE_CHANGED" then apply()
  elseif event=="TRAINER_SHOW" then
@@ -885,7 +923,8 @@ f:SetScript("OnEvent",function(self,event,unit)
   readTraining();refresh()
  elseif event=="TRAINER_UPDATE" or event=="UNIT_PET_TRAINING_POINTS"
   or event=="SPELLS_CHANGED" or event=="SPELL_TEXT_UPDATE" then readTraining();refresh()
- elseif event=="PLAYER_ENTERING_WORLD" then Training.clearCosts();refresh()
+ elseif event=="PLAYER_ENTERING_WORLD" then Training.clearCosts();ammoOverride=nil;refresh()
+ elseif event=="PLAYER_EQUIPMENT_CHANGED" then ammoOverride=nil;refresh()
  elseif event=="UNIT_PET" and readable(unit,"string") and (unit=="player" or unit=="pet") then
   Training.clearCosts();trainingEpoch=trainingEpoch+1;refresh()
  elseif event~="UNIT_PET" and event~="UNIT_LEVEL" or readable(unit,"string") and (unit=="player" or unit=="pet") then

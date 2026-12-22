@@ -88,7 +88,7 @@ Settings={RegisterCanvasLayoutCategory=function(box) opts=box;return {GetID=func
 local function load(db)
  frames={};BegleiterGuideDB=db
  local a={}
- for _,file in ipairs({"Data","Model","Training","CornerResize","MinimapLauncher","Theme","UI"}) do assert(loadfile(""..file..".lua"))("BegleiterGuide",a) end
+ for _,file in ipairs({"Data","Model","AmmoData","Ammo","Training","CornerResize","MinimapLauncher","Theme","UI"}) do assert(loadfile(""..file..".lua"))("BegleiterGuide",a) end
  local f=frames[1];f.s.OnEvent(f,"PLAYER_LOGIN");return f
 end
 local function find(kind,ss,parent)
@@ -747,3 +747,72 @@ do
  assert(find("FontString","Ab Tierstufe 30: Knurren Rang 4 · +2 weitere",guide))
 end
 print("QoL: echte Trainingspunkte, exakte Lernstatus, filter-sicher, Live-Aktualisierung, Tierwechsel, gespeicherte Ränge und nächster Rang: OK")
+
+-- The new action is part of Für dich, no new tab. Actual map interaction
+-- reuses the same marker lifecycle, including OpenMap and right-click.
+do
+ local ammoSub=3
+ function UnitLevel(w) return w=="pet" and 21 or 22 end
+ function GetInventoryItemID(_,slot) assert(slot==18);return 42 end
+ function GetInventorySlotInfo() return 18 end
+ C_Item={
+  GetItemInfoInstant=function()return 42,"Weapon","Gun","",1,2,ammoSub end,
+  GetItemNameByID=function(id)return id==2519 and "Schweres Geschoss" or "Scharfer Pfeil" end,
+ }
+ function IsInInstance()return false end
+ local function vec(x,y)return {GetXY=function()return x,y end}end
+ CreateVector2D=vec
+ C_Map.GetPlayerMapPosition=function(id,unit)assert(id==1453 and unit=="player");return vec(.618,.362) end
+ C_Map.GetBestMapForUnit=function()return 1453 end
+ C_Map.GetMapInfo=function(id)if id==1453 then return {name="Sturmwind"} end end
+ C_Map.GetWorldPosFromMapPos=function(id,p)if id==1453 then local x,y=p:GetXY();return 0,vec(x*1000,y*1000) end end
+ C_Map.GetMapWorldSize=function()return 1000,1000 end
+ function GetRealZoneText()return "Sturmwind" end
+ function BuyMerchantItem() error("Never buy ammunition automatically") end
+ local mapCanvas=new("Frame",UIParent);mapCanvas:SetSize(1000,600)
+ local active
+ OpenMapAPI=nil;GameTooltip=nil;C_Timer=nil
+ WorldMapFrame={GetCanvas=function()return mapCanvas end,GetMapID=function()return active end,OnMapChanged=function()end}
+ function WorldMapFrame:SetMapID(id) active=id;self:OnMapChanged() end
+ OpenWorldMap=function(id)WorldMapFrame:SetMapID(id)end
+ local ev=load({})
+ click(find("Button","BG",UIParent))
+ local guide=find("Frame",nil,UIParent)
+ click(find("Button","Munition kaufen",guide))
+ assert(find("FontString","Nächster bekannter Händler · Kugeln",guide))
+ assert(find("FontString","Thulman Flintcrag · Sturmwind",guide))
+ assert(find("FontString","Schweres Geschoss · ab Jägerstufe 10",guide))
+ click(find("Button","Karte",guide))
+ local pin=find("Button",nil,mapCanvas)
+ assert(pin and pin.shown and pin.icon.texture=="Interface/AddOns/BegleiterGuide/Media/AmmoIcon.tga")
+ assert(pin.caption.text=="Thulman Flintcrag")
+ click(find("Button","×",guide));assert(pin.shown)
+ pin.s.OnClick(pin,"RightButton");assert(not pin.shown)
+ click(find("Button","BG",UIParent));click(find("Button","Munition kaufen",guide))
+ local callbacks,glide={}
+ OpenMapAPI={
+  IsStitched=function()return true end,
+  WorldFromMap=function(id,x,y)if id==1453 then return .1+x/10,.2+y/10 end end,
+  MapFromWorld=function(id,x,y)if id==1415 then return x,y end end,
+  ShowWorld=function(x,y)glide={x,y} end,
+  RegisterCallback=function(_,event,fn)callbacks[event]=fn end,
+  ArtTopLevel=function()return 200 end,
+ }
+ OpenWorldMap=function()active=1415 end
+ click(find("Button","Karte",guide));assert(pin.shown and glide and math.abs(pin.point[4]-161.8)<1e-8)
+ pin.s.OnClick(pin,"RightButton");callbacks.OpenMap_ViewChanged();assert(not pin.shown)
+ OpenMapAPI=nil;OpenWorldMap=function(id)WorldMapFrame:SetMapID(id)end
+ ammoSub=2;ev.s.OnEvent(ev,"PLAYER_EQUIPMENT_CHANGED")
+ assert(find("FontString","Nächster bekannter Händler · Pfeile",guide))
+ ammoSub=16;ev.s.OnEvent(ev,"PLAYER_EQUIPMENT_CHANGED")
+ assert(find("Button","Pfeile",guide) and find("Button","Kugeln",guide))
+ click(find("Button","Kugeln",guide))
+ assert(find("FontString","Nächster bekannter Händler · Kugeln",guide))
+ C_Map.GetPlayerMapPosition=function()return nil end
+ click(find("Button","Neu suchen",guide))
+ assert(find("FontString","Position nicht lesbar. Suche außerhalb der Instanz versuchen.",guide))
+ assert(not find("Button","Karte",guide))
+ click(find("Button","Vorschau testen",opts))
+ assert(not find("Button","Munition kaufen",guide).enabled)
+end
+print("Munition-UI: Händler, Waffenwechsel, manuelle Wahl, Kartenmarker, Entfernen, Positionsverlust, Vorschau: OK")
