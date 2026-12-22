@@ -778,8 +778,11 @@ local function options()
  toggle("minimapCollector","Minimap-Knopf in OneForAll anzeigen",329,function()
   if setMinimapVisible then setMinimapVisible() end
  end)
- label(box,"Chatbefehle: "..OPTIONS_COMMAND.." oder "..OPTIONS_SHORT_COMMAND,16,378,550,"GameFontNormal")
- label(box,"Öffnen dieses Menü direkt.",16,400,550)
+ label(box,"DaylightUI + OneForAll: Nur einen Minimap-Sammler nutzen.",16,373,550,"GameFontNormal")
+ label(box,"/dui → Minikarte und Infos → Minikarte:",16,395,550)
+ label(box,"Schublade für Addon-Buttons deaktivieren, danach /reload.",16,415,550)
+ label(box,"Chatbefehle: "..OPTIONS_COMMAND.." oder "..OPTIONS_SHORT_COMMAND,16,452,550,"GameFontNormal")
+ label(box,"Öffnen dieses Menü direkt.",16,474,550)
  category=Settings.RegisterCanvasLayoutCategory(box,"Begleiter-Guide");Settings.RegisterAddOnCategory(category)
 end
 local f=CreateFrame("Frame")

@@ -102,6 +102,8 @@ assert(SLASH_BEGLEITERGUIDEOPTIONS1=="/begleiter" and SLASH_BEGLEITERGUIDEOPTION
 assert(type(SlashCmdList.BEGLEITERGUIDEOPTIONS)=="function")
 assert(find("FontString","Chatbefehle: /begleiter oder /bgopt",opts))
 assert(find("FontString","Öffnen dieses Menü direkt.",opts))
+assert(find("FontString","DaylightUI + OneForAll: Nur einen Minimap-Sammler nutzen.",opts))
+assert(find("FontString","Schublade für Addon-Buttons deaktivieren, danach /reload.",opts))
 SlashCmdList.BEGLEITERGUIDEOPTIONS("")
 assert(openedCategory==1)
 openedCategory=nil

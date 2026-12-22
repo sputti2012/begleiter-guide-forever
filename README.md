@@ -18,6 +18,8 @@ Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere 
 
 **Minimap:** Das goldene Pfotensymbol sowie die Pfoten- und Buchmarker auf der Weltkarte sind eigene Grafiken.  Standardmäßig sitzt der Knopf separat am Kartenrand, wo OneForAll ihn nicht einsammelt. Außerhalb des Kampfs lässt er sich mit gedrückter linker Maustaste am Kartenrand verschieben. Im Addon-Menü kannst du ihn ausblenden oder mit **Minimap-Knopf in OneForAll anzeigen** den Sammler-Modus wählen. Wenn die optionalen Bibliotheken dafür nicht verfügbar sind, bleibt der eigene Knopf sichtbar.
 
+**DaylightUI und OneForAll gleichzeitig:** Beide Addons können Minimap-Symbole sammeln. Fehlt das Begleiter-Symbol in der goldenen „1“, öffne `/dui` → **Minikarte und Infos → Minikarte**, deaktiviere **Schublade für Addon-Buttons** (englisch: *Addon button drawer*) und lade mit `/reload` neu. Dadurch übernimmt OneForAll die Symbole wieder; DaylightUI bleibt aktiv. Dieser Weg wurde im Spiel bestätigt. Alternativ kannst du die DaylightUI-Schublade statt OneForAll verwenden. Der Guide ändert die Einstellungen anderer Addons nicht.
+
 ## Funktionsumfang
 
 - **Intelligenter Lernstatus:** Öffne einmal die originale Wildtierausbildung mit deinem aktiven Begleiter. Sichtbare, eindeutig erkannte Ränge werden als vom Jäger gelernt pro Charakter gespeichert; das aktive Tier wird weiterhin separat geprüft. Beim frisch gezähmten Tier wird ein bereits vorhandener Rang deshalb ausdrücklich vom noch offenen Jäger-Lernstand unterschieden. Eindeutige Lernmeldungen des Spiels mit Rang oder geprüfter Zauber-ID werden ebenfalls erkannt. Fehlende oder ausgefilterte Ränge werden nicht als ungelernte Ränge ausgegeben. Kein automatischer Trainingskauf, kein Ändern der Filter.
