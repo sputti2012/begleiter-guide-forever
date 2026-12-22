@@ -115,6 +115,14 @@ assert(find("FontString","VORSCHAU · Jäger · Stufe 10 · Wald von Elwynn",pan
 click(find("Button","Fundgebiet zeigen",panel))
 assert(not find("Button","Gebietskarte öffnen",panel).enabled)
 assert(not mapID and not opened and next(BegleiterGuideDB.manual)==nil)
+click(find("Button","Fundorte",panel))
+local previewMapButtons=0
+for _,w in ipairs(frames) do
+ if w.text=="Karte" and w.shown and w.parent==panel then
+  assert(not w.enabled);previewMapButtons=previewMapButtons+1
+ end
+end
+assert(previewMapButtons>=2 and not find("Button","Gebietskarte öffnen",panel))
 click(mini);assert(not panel.shown)
 click(mini);assert(find("FontString","Knut · Stufe 10",panel))
 click(find("Button","Trainer finden",panel));click(find("Button","Gebietskarte öffnen",panel))
@@ -236,20 +244,21 @@ assert(find("FontString","Robuster Begleiter",panel))
 assert(find("FontString","Black Bear Patriarch · Stufe 16–17 · Loch Modan",panel))
 assert(find("FontString","Alternative",panel))
 assert(find("FontString","Ghost Saber · Stufe 19–20 · Besonderer Spawn · Dunkelküste",panel))
-local animalMaps={}
+local locationMaps={}
 for _,w in ipairs(frames) do
- if w.text=="Karte" and w.shown and w.parent==panel then animalMaps[#animalMaps+1]=w end
+ if w.text=="Karte" and w.shown and w.parent==panel then locationMaps[#locationMaps+1]=w end
 end
-assert(#animalMaps==2)
-click(animalMaps[1]);assert(mapID==1432 and not pin.shown)
+assert(#locationMaps==3 and not find("Button","Gebietskarte öffnen",panel))
+click(locationMaps[1]);assert(mapID==1432 and not pin.shown)
 assert(find("FontString","Gebiet: Loch Modan · keine verifizierte Position hinterlegt.",panel))
-click(animalMaps[2]);assert(mapID==1439 and not pin.shown)
+click(locationMaps[2]);assert(mapID==1439 and not pin.shown)
 assert(find("FontString","Gebiet: Dunkelküste · keine verifizierte Position hinterlegt.",panel))
-click(find("Button","Gebietskarte öffnen",panel));assert(mapID==1453 and pin.shown)
+click(locationMaps[3]);assert(mapID==1453 and pin.shown)
+assert(find("FontString","Tiertrainer",panel) and find("FontString","Kartenmarker: Karrina Mekenda · 67,4 / 36,8",panel))
 function InCombatLockdown() return true end
-click(animalMaps[2]);assert(mapID==1453)
+click(locationMaps[2]);assert(mapID==1453)
 function InCombatLockdown() return false end
-print("Tierempfehlungen: getrennte Karte, kein alter Marker, Trainer weiterhin separat, Kampfsperre: OK")
+print("Fundorte: drei eigene Kartenknöpfe, korrekter Trainer-Marker, kein alter Marker, Kampfsperre: OK")
 
 
 click(find("Button","Für dich",panel))

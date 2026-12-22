@@ -528,7 +528,7 @@ toggleLearned=function(p)
  if (db.manual[p.id] or 0)>=p.rank then db.manual[p.id]=nil else db.manual[p.id]=p.rank end
  refresh()
 end
-local function rowText(i,title,detail,p,companion)
+local function rowText(i,title,detail,p,directMap)
  local row=rows[i]
  row.title:SetText(title or "");row.detail:SetText(detail or "")
  row.bg:SetShown(title~=nil and title~="")
@@ -537,8 +537,8 @@ local function rowText(i,title,detail,p,companion)
  row.mark:SetEnabled(not preview)
  row.mark.skill=p
  row.loc.skill=p
- row.loc.companion=companion
- row.loc:SetShown(companion~=nil or (p~=nil and not p.hunterKnown and (p.trainer or p.source)~=nil))
+ row.loc.directMap=directMap
+ row.loc:SetShown(directMap~=nil or (p~=nil and not p.hunterKnown and (p.trainer or p.source)~=nil))
  row.loc:SetEnabled(not preview)
  if marked then row.mark:SetText(p.learned and "Zurücksetzen" or p.petConfirmed and "Jäger gelernt markieren" or "Als gelernt markieren") end
 end
@@ -629,7 +629,7 @@ refresh=function()
    if starter and alternative==starter then alternative=cat end
    if alternative then rowText(2,"Alternative",describe(alternative,false).." · "..zoneName(alternative.zone),nil,alternative) end
    local t=M.trainer(ctx.zone)
-   rowText(3,"Tiertrainer",describe(t,true).." · "..t.where);destination:SetShown(true);destination:SetEnabled(not preview);destination.row=t
+   rowText(3,"Tiertrainer",describe(t,true).." · "..t.where,nil,t)
   end
   foot:SetText(preview and "Vorschaudaten · Kartenaktion ist im Beispiel deaktiviert." or "Die Karte zeigt hinterlegte Positionen oder nur das Gebiet, keine Live-Spawnpunkte.")
  end
@@ -701,7 +701,7 @@ local function build()
   r.mark=button(panel,"Als gelernt markieren",581,y+5,186,function(b) toggleLearned(b.skill) end)
   r.loc=button(panel,"Karte",493,y+5,78,function(b)
    local p=b.skill
-   if b.companion then zoneMap(b.companion)
+   if b.directMap then zoneMap(b.directMap)
    elseif p then focusSource(p.trainer or p.source,p.trainer~=nil) end
   end)
   rows[i]=r
