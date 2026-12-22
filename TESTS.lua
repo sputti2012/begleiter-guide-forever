@@ -219,3 +219,32 @@ do
  C_Map.GetPlayerMapPosition=function()return vec(0,0) end;assert(not F.nearest(ctx,"arrow"))
 end
 print("Munition: 78 Händler, 34 Karten, Waffenklasse, Ränge, Kontinent und sichere Entfernungs-Fallbacks: OK")
+
+-- Both the curated guide and exact matches outside it can trigger a real
+-- learning notification. A pet learning something is not the hunter learning.
+do
+ local known={}
+ ERR_LEARN_SPELL_S="Ihr habt einen neuen Zauber erlernt: %s."
+ ERR_LEARN_ABILITY_S="Ihr habt eine neue Fähigkeit erlernt: %s."
+ local ok,title,token=T.learnMessage("Ihr habt einen neuen Zauber erlernt: |Hspell:16829|h[Kralle]|h (Rang 3).",known)
+ assert(ok and title=="Kralle · Rang 3" and token=="claw:3" and known.claw[3])
+ assert(not T.learnMessage("Ihr habt einen neuen Zauber erlernt: |Hspell:16829|h[Zorn]|h.",known))
+ local secret={}
+ function issecretvalue(v)return v==secret end
+ assert(not T.learnMessage(secret,known))
+ Enum={SpellBookSpellBank={Pet=1}}
+ C_SpellBook={HasPetSpells=function()return 1 end,GetSpellBookItemInfo=function(i,b)
+  assert(i==1 and b==1);return {name="Sprint",subName="Rang 1",spellID=23109}
+ end}
+ ok,title,token=T.learnMessage("Ihr habt eine neue Fähigkeit erlernt: Sprint (Rang 1).",known)
+ assert(ok and title=="Sprint · Rang 1" and token=="Sprint:1" and not known.sprint)
+ assert(not T.learnMessage("Ihr habt eine neue Fähigkeit erlernt: Sprint (Rang 2).",known))
+ assert(not T.learnMessage("Ihr habt eine neue Fähigkeit erlernt: Sprint.",known))
+ assert(not T.learnMessage("Euer Begleiter hat Sprint (Rang 1) erlernt.",known))
+ ok,title=T.learnMessage("Ihr habt einen neuen Zauber erlernt: |Hspell:23109|h[Sprint]|h.",known)
+ assert(ok and title=="Sprint · Rang 1")
+ C_SpellBook.GetSpellBookItemInfo=function()return {name=secret,subName=secret,spellID=secret} end
+ assert(not T.learnMessage("Ihr habt eine neue Fähigkeit erlernt: Sprint (Rang 1).",known))
+ issecretvalue=nil
+end
+print("Lernmeldung: lokalisierte Systemtexte, exakte Ränge, Links, weitere Tierfähigkeiten und geheime Werte: OK")

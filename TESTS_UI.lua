@@ -816,3 +816,53 @@ do
  assert(not find("Button","Munition kaufen",guide).enabled)
 end
 print("Munition-UI: Händler, Waffenwechsel, manuelle Wahl, Kartenmarker, Entfernen, Positionsverlust, Vorschau: OK")
+
+-- The notification must work with a closed guide, even in combat. No event
+-- from tame/swap/manual notes/scan alone triggers it; duplicate chat is quiet.
+do
+ class="HUNTER"
+ local sounds=0
+ SOUNDKIT={IG_QUEST_LIST_COMPLETE=878}
+ function PlaySound(id)assert(id==878);sounds=sounds+1;return true end
+ ERR_LEARN_SPELL_S="Ihr habt einen neuen Zauber erlernt: %s."
+ local events=load({})
+ local function event(name,arg)events.s.OnEvent(events,name,arg)end
+ local function message(str)event("CHAT_MSG_SYSTEM",str)end
+ local function toast()
+  for _,w in ipairs(frames) do if w.name=="BegleiterGuideLearnToast" then return w end end
+ end
+ assert(BegleiterGuideDB.learnAlert and not toast())
+ event("UNIT_PET","player");event("SPELLS_CHANGED");event("PLAYER_ENTERING_WORLD")
+ assert(not toast() and sounds==0)
+ message("Euer Begleiter hat Kralle (Rang 3) erlernt.")
+ message("Ihr habt einen neuen Zauber erlernt: Arkaner Schuss (Rang 3).")
+ assert(not toast() and sounds==0)
+ function InCombatLockdown()return true end
+ message("Ihr habt einen neuen Zauber erlernt: Kralle (Rang 3).")
+ local popup=toast();assert(popup and popup.shown and popup.parent==UIParent)
+ assert(find("FontString","NEUE TIERFÄHIGKEIT GELERNT",popup))
+ assert(find("FontString","Kralle · Rang 3",popup))
+ assert(sounds==1 and BegleiterGuideDB.hunterRanks.claw[3])
+ message("Ihr habt einen neuen Zauber erlernt: Kralle (Rang 3).")
+ assert(sounds==1)
+ popup.s.OnUpdate(popup,7);assert(not popup.shown and not popup.s.OnUpdate)
+ function InCombatLockdown()return false end
+ local toggle
+ for _,w in ipairs(frames) do
+  if w.kind=="CheckButton" and w.parent==opts and w.point and w.point[3]==-503 then toggle=w end
+ end
+ assert(toggle);toggle:SetChecked(false);toggle.s.OnClick(toggle)
+ message("Ihr habt einen neuen Zauber erlernt: Beißen (Rang 3).")
+ assert(not popup.shown and sounds==1 and BegleiterGuideDB.hunterRanks.bite[3])
+ click(find("Button","Lernmeldung testen",opts))
+ assert(popup.shown and sounds==2 and find("FontString","TESTMELDUNG · TIERFÄHIGKEIT",popup))
+ popup.s.OnUpdate(popup,7)
+ toggle:SetChecked(true);toggle.s.OnClick(toggle)
+ -- A genuine event is still processed while an unrelated UI preview is open.
+ click(find("Button","Vorschau testen",opts))
+ message("Ihr habt einen neuen Zauber erlernt: Kralle (Rang 4).")
+ assert(popup.shown and sounds==3 and BegleiterGuideDB.hunterRanks.claw[4])
+ class="WARRIOR";events=load({});event("CHAT_MSG_SYSTEM","Ihr habt einen neuen Zauber erlernt: Kralle (Rang 3).")
+ assert(not toast() and sounds==3 and not find("Button","Lernmeldung testen",opts))
+end
+print("Lernmeldung: geschlossener Guide, Kampf, Ton, sieben Sekunden, Testknopf, Deaktivierung und Duplikate: OK")

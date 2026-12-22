@@ -823,6 +823,46 @@ local function build()
  panel:SetScript("OnHide",function() syncTraining();stopCornerResize();stopMove();preview=false;tab="Für dich";focus=nil;ammoView=false;ammoOverride=nil;syncMarkerButton() end)
  panel:Hide();apply()
 end
+-- Independent of the guide, including while fighting with a newly tamed pet.
+-- This is a purely informational, mouse-transparent notification.
+local learnToast,learnTitle,learnHeading
+local announced={}
+local function showLearnToast(title,example)
+ if not learnToast then
+  local w,h=440,96
+  local f=CreateFrame("Frame","BegleiterGuideLearnToast",UIParent)
+  f:SetSize(w,h);f:SetFrameStrata("TOOLTIP");f:SetFrameLevel(50)
+  f:EnableMouse(false);f:SetClampedToScreen(true)
+  T.box(f,0,0,w,h,9,C.panel,C.greenBorder,1)
+  T.box(f,14,20,56,56,8,C.green,C.greenBorder,1)
+  T.paw(f,27,33,30,C.greenText)
+  learnHeading=label(f,"",84,13,342)
+  setGuideFont(learnHeading,T.bold,12);learnHeading:SetTextColor(unpack(C.greenText))
+  learnTitle=label(f,"",84,33,342)
+  learnTitle:SetTextColor(unpack(C.gold))
+  local sub=label(f,"Jetzt in der Wildtierausbildung verfügbar.",84,65,342)
+  setGuideFont(sub,T.regular,12);sub:SetTextColor(unpack(C.text))
+  f:Hide();learnToast=f
+ end
+ local scale=math.min(1,math.max(.25,(UIParent:GetWidth()-20)/440))
+ learnToast:SetScale(scale)
+ learnToast:ClearAllPoints();learnToast:SetPoint("TOP",UIParent,"TOP",0,-100)
+ learnHeading:SetText(example and "TESTMELDUNG · TIERFÄHIGKEIT" or "NEUE TIERFÄHIGKEIT GELERNT")
+ learnTitle:SetText(title);setGuideFont(learnTitle,T.bold,23)
+ local measure=learnTitle.GetUnboundedStringWidth or learnTitle.GetStringWidth
+ local measured=measure and measure(learnTitle)
+ if type(measured)=="number" and measured>342 then
+  setGuideFont(learnTitle,T.bold,math.max(9,23*342/measured))
+ end
+ learnToast.remaining=7
+ learnToast:SetScript("OnUpdate",function(self,elapsed)
+  self.remaining=self.remaining-elapsed
+  if self.remaining<=0 then self:SetScript("OnUpdate",nil);self:Hide() end
+ end)
+ learnToast:Show()
+ local sound=SOUNDKIT and SOUNDKIT.IG_QUEST_LIST_COMPLETE
+ if sound and PlaySound then pcall(PlaySound,sound) end
+end
 local function options()
  if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
  local box=CreateFrame("Frame")
@@ -871,6 +911,12 @@ local function options()
  label(box,"Schublade für Addon-Buttons deaktivieren, danach /reload.",16,415,550)
  label(box,"Chatbefehle: "..OPTIONS_COMMAND.." oder "..OPTIONS_SHORT_COMMAND,16,452,550,"GameFontNormal")
  label(box,"Öffnen dieses Menü direkt.",16,474,550)
+ if hunter then
+  toggle("learnAlert","Lernmeldung mit Signalton anzeigen",503,function()
+   if not db.learnAlert and learnToast then learnToast:SetScript("OnUpdate",nil);learnToast:Hide() end
+  end)
+  button(box,"Lernmeldung testen",344,78,190,function() showLearnToast("Kralle · Rang 3",true) end)
+ end
  category=Settings.RegisterCanvasLayoutCategory(box,"Begleiter-Guide");Settings.RegisterAddOnCategory(category)
 end
 local f=CreateFrame("Frame")
@@ -886,7 +932,7 @@ f:SetScript("OnEvent",function(self,event,unit)
   for k,v in pairs(db.manual) do if not D.abilities[k] or type(v)~="number" or v~=v or not D.abilities[k].levels[v] then db.manual[k]=nil end end
   db.window,db.text=M.scale(db.window),M.scale(db.text)
   db.x,db.y=M.fraction(db.x),M.fraction(db.y)
-  db.minimap=db.minimap~=false;db.locked=db.locked==true
+  db.minimap=db.minimap~=false;db.locked=db.locked==true;db.learnAlert=db.learnAlert~=false
   build();options()
   if SlashCmdList then
    SLASH_BEGLEITERGUIDEOPTIONS1=OPTIONS_COMMAND
@@ -917,7 +963,16 @@ f:SetScript("OnEvent",function(self,event,unit)
  elseif event=="TRAINER_CLOSED" then
   trainingEpoch=trainingEpoch+1;refresh()
  elseif event=="CHAT_MSG_SYSTEM" then
-  if hunter and not preview and Training.learnMessage(unit,db.hunterRanks) then refresh() end
+  if hunter then
+   local learned,title,token=Training.learnMessage(unit,db.hunterRanks)
+   if learned then
+    if title and token and not announced[token] then
+     announced[token]=true
+     if db.learnAlert then showLearnToast(title,false) end
+    end
+    refresh()
+   end
+  end
  elseif event=="PLAYER_REGEN_ENABLED" then
   if markTarget then watchMap();updateMarker() end
   readTraining();refresh()
