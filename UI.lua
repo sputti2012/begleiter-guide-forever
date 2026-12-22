@@ -256,6 +256,7 @@ end
 local function zoneName(id) return D.zone[id] and D.zone[id][1] or "Gebiet unbekannt" end
 local marker,markTarget,hookedMap,hookedCanvas,hookedOpenMap,clearMarkerButton
 local callbackOwner={}
+local clearMarker
 local function pair(fn,...)
  if not fn then return end
  local ok,x,y=pcall(fn,...)
@@ -280,9 +281,28 @@ local function updateMarker()
   return false
  end
  if not marker then
-  marker=CreateFrame("Frame",nil,c)
+  marker=CreateFrame("Button",nil,c)
   marker.isGuideMapMarker=true
-  marker:SetSize(30,30);marker:EnableMouse(false)
+  marker:SetSize(30,30);marker:EnableMouse(true)
+  marker:RegisterForClicks("RightButtonUp")
+  -- Only our own marker handles a right-click. Leave the map's usual mouse
+  -- actions available through the marker where the client supports it.
+  if marker.SetPassThroughButtons then pcall(marker.SetPassThroughButtons,marker,"LeftButton","MiddleButton","Button4","Button5") end
+  marker:SetScript("OnClick",function(_,mouse)
+   if mouse=="RightButton" and markTarget then clearMarker(true) end
+  end)
+  marker:SetScript("OnEnter",function(self)
+   if not (markTarget and GameTooltip) then return end
+   GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+   GameTooltip:SetText(markTarget.label)
+   GameTooltip:AddLine("Rechtsklick: Markierung entfernen",.95,.79,.53)
+   GameTooltip:Show()
+  end)
+  local function hideTooltip(self)
+   if GameTooltip and GameTooltip.IsOwned and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+  end
+  marker:SetScript("OnLeave",hideTooltip)
+  marker:SetScript("OnHide",hideTooltip)
   local bg=marker:CreateTexture(nil,"BACKGROUND");bg:SetAllPoints()
   bg:SetColorTexture(.12,.08,.04,.96)
   local icon=marker:CreateTexture(nil,"ARTWORK")
@@ -307,12 +327,14 @@ local function syncMarkerButton()
   clearMarkerButton:SetShown(not preview and tab=="Fundorte" and markTarget~=nil)
  end
 end
-local function clearMarker()
- if preview then return end
+clearMarker=function(fromMap)
+ if preview and fromMap~=true then return end
  markTarget=nil
  updateMarker()
  syncMarkerButton()
- foot:SetText("Kartenmarkierung entfernt.");fitText()
+ if panel:IsShown() and tab=="Fundorte" and not preview then
+  foot:SetText("Kartenmarkierung entfernt.");fitText()
+ end
 end
 local function watchMap()
  local m,om=WorldMapFrame,OpenMapAPI
@@ -728,7 +750,7 @@ local function build()
   rows[i]=r
  end
  destination=button(panel,"Gebietskarte öffnen",22,411,182,function(b) zoneMap(b.row) end)
- clearMarkerButton=button(panel,"Markierung entfernen",214,411,185,clearMarker);clearMarkerButton:Hide()
+ clearMarkerButton=button(panel,"Markierung entfernen",214,411,185,function() clearMarker(false) end);clearMarkerButton:Hide()
  footerBox=T.box(panel,22,443,746,53,6,C.card,C.cardBorder,1)
  foot=left("",35,451,716,11,false,false,17)
  nextUpgrade=left("",35,475,716,11,true,true,17);nextUpgrade:Hide()

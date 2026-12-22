@@ -13,7 +13,8 @@ function widget:SetAllPoints() end
 function widget:SetTexture(texture) self.texture=texture end
 function widget:SetNormalTexture(texture) self.texture=texture end
 function widget:SetHighlightTexture() end
-function widget:RegisterForClicks() end
+function widget:RegisterForClicks(...) self.registeredClicks={...} end
+function widget:SetPassThroughButtons(...) self.passThroughButtons={...} end
 
 function widget:ClearAllPoints() self.point=nil end
 function widget:SetSize(w,h) self.width,self.height=w,h end
@@ -205,7 +206,7 @@ click(find("Button","Für dich",panel))
 opened,mapID=nil,nil
 click(find("Button","Fundgebiet zeigen",panel))
 assert(opened and mapID==1436, "Westfall mit 1436 muss sich direkt öffnen")
-local pin=find("Frame",nil,canvas)
+local pin=find("Button",nil,canvas)
 assert(pin.isGuideMapMarker and pin.point[4]==320 and math.abs(pin.point[5]+486)<1e-8)
 assert(pin.caption.text=="Südwestküste" and pin.icon.texture=="Interface/AddOns/BegleiterGuide/Media/MinimapIcon.tga")
 canvas:SetSize(500,400);canvas.s.OnSizeChanged(canvas)
@@ -216,10 +217,35 @@ click(find("Button","Für dich",panel));skipNextMap=true
 click(find("Button","Trainer finden",panel));skipNextMap=false
 assert(mapID==1453 and pin.shown and pin.caption.text=="Karrina Mekenda" and pin.icon.texture=="Interface/AddOns/BegleiterGuide/Media/TrainerIcon.tga")
 assert(math.abs(pin.point[4]-337)<1e-8 and math.abs(pin.point[5]+147.2)<1e-8)
+assert(pin.registeredClicks[1]=="RightButtonUp" and #pin.registeredClicks==1)
+assert(pin.passThroughButtons[1]=="LeftButton")
+local tip={lines={}}
+function tip:SetOwner(o) self.owner=o end
+function tip:IsOwned(o) return self.owner==o end
+function tip:SetText(t) self.text=t;self.lines={} end
+function tip:AddLine(t) self.lines[#self.lines+1]=t end
+function tip:Show() self.shown=true end
+function tip:Hide() self.shown=false;self.owner=nil end
+GameTooltip=tip
+pin.s.OnEnter(pin)
+assert(tip.shown and tip.text=="Karrina Mekenda" and tip.lines[1]=="Rechtsklick: Markierung entfernen")
+pin.s.OnClick(pin,"LeftButton");assert(pin.shown and tip.shown)
+pin.s.OnLeave(pin);assert(not tip.shown)
+GameTooltip=nil
+
 assert(find("Button","Markierung entfernen",panel))
 click(find("Button","×",panel));assert(not panel.shown and pin.shown,"Kartenmarker muss nach Schließen des Guides bleiben")
 WorldMapFrame:SetMapID(1436);assert(not pin.shown)
 WorldMapFrame:SetMapID(1453);assert(pin.shown,"Kartenmarker muss beim Zurückwechseln wieder erscheinen")
+GameTooltip=tip
+pin.s.OnEnter(pin);assert(tip.shown)
+pin.s.OnClick(pin,"RightButton");assert(not pin.shown and not tip.shown and not panel.shown)
+WorldMapFrame:SetMapID(1436);WorldMapFrame:SetMapID(1453);assert(not pin.shown)
+GameTooltip=nil
+click(find("Button","BG",UIParent))
+click(find("Button","Trainer finden",panel));assert(pin.shown)
+click(find("Button","×",panel));assert(pin.shown)
+
 click(find("Button","BG",UIParent));click(find("Button","Fundorte",panel))
 click(find("Button","Markierung entfernen",panel));assert(not pin.shown)
 assert(not find("Button","Markierung entfernen",panel))
@@ -256,6 +282,13 @@ assert(math.abs(glided[1]-.1674)<1e-8 and math.abs(glided[2]-.2368)<1e-8)
 assert(math.abs(pin.point[4]-167.4)<1e-8 and math.abs(pin.point[5]+189.44)<1e-8)
 click(find("Button","×",panel));assert(not panel.shown and pin.shown)
 mapID=1415;events.OpenMap_ViewChanged();assert(pin.shown and math.abs(pin.point[4]-83.7)<1e-8)
+pin.s.OnClick(pin,"RightButton")
+assert(not pin.shown)
+events.OpenMap_ViewChanged();assert(not pin.shown)
+click(find("Button","BG",UIParent));click(find("Button","Trainer finden",panel));assert(pin.shown)
+mapID=1415;events.OpenMap_ViewChanged();assert(pin.shown)
+click(find("Button","×",panel))
+
 click(find("Button","Vorschau testen",opts))
 click(find("Button","Fundorte",panel))
 assert(not find("Button","Markierung entfernen",panel) and pin.shown,"Vorschau darf echten Marker nicht entfernen")
