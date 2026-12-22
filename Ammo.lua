@@ -84,8 +84,8 @@ function F.position(ctx)
  if not validPoint(x,y) or (x==0 and y==0) then return end
  return map,x,y
 end
--- Local observations only. Merchant names, map identity and stock come
--- from the player's currently open merchant window. No external dataset.
+-- Local observations. Merchant names, map identity and stock come
+-- from the player's currently open merchant window. Kept separately from the credited source list.
 local function safeName(s)
  return readable(s,"string") and #s>0 and #s<=200 and not s:find("[|%z\1-\31]")
 end
@@ -206,6 +206,42 @@ function F.forget(row)
  for i,r in ipairs(D.ammoVendors) do if r==row then table.remove(D.ammoVendors,i);return true end end
 end
 function F.count() return #D.ammoVendors end
+function F.baseCount() return #D.ammoBase end
+function F.observation(row)
+ if row.observation then return row.observation end
+ if not row.bundled then return row end
+end
+function F.stockOrigin(row,id)
+ local own=F.observation(row)
+ if own then for _,item in ipairs(own.items) do if item==id then return "Selbst erfasst" end end end
+ return "Quellliste"
+end
+local function sameVendor(a,b)
+ if a.map~=b.map then return false end
+ if a.npc and b.npc then return a.npc==b.npc end
+ return a.name==b.name and distance(a.x,a.y,b.x,b.y)<=.018
+end
+function F.catalogue()
+ local result,used={},{}
+ -- Positive observations supersede the source location for that merchant.
+ -- Keep previously listed items as unconfirmed fallback, not observed stock.
+ for _,own in ipairs(D.ammoVendors) do
+  local base
+  for i,row in ipairs(D.ammoBase) do
+   if not used[i] and sameVendor(own,row) then base=row;used[i]=true;break end
+  end
+  if base then
+   local merged,stock={},{}
+   for k,v in pairs(own) do merged[k]=v end
+   for _,id in ipairs(own.items) do stock[#stock+1]=id end
+   for _,id in ipairs(base.items) do stock[#stock+1]=id end
+   merged.items=cleanedItems(stock);merged.observation=own
+   result[#result+1]=merged
+  else result[#result+1]=own end
+ end
+ for i,row in ipairs(D.ammoBase) do if not used[i] then result[#result+1]=row end end
+ return result
+end
 local function mapSuitable(row)
  local info=read("table",C_Map and C_Map.GetMapInfo,row.map)
  if info and readable(info.name,"string") then
@@ -221,7 +257,7 @@ function F.nearest(ctx,kind)
  if ctx.faction~="Alliance" then return nil,"Nur für Allianz-Jäger verfügbar." end
  if kind~="arrow" and kind~="bullet" then return nil,"Munitionstyp wählen." end
  if not number(ctx.level) or ctx.level<1 or ctx.level>60 then return nil,"Jägerstufe nicht lesbar." end
- if F.count()==0 then return nil,"Noch keine eigenen Munitionshändler erfasst." end
+ if F.count()==0 and F.baseCount()==0 then return nil,"Noch keine Munitionshändler bekannt." end
  local map,x,y=F.position(ctx)
  if not map then return nil,"Position nicht lesbar. Suche außerhalb der Instanz versuchen." end
  local c,u,v=world(map,x,y)
@@ -236,7 +272,7 @@ function F.nearest(ctx,kind)
   end
   return current
  end
- for _,row in ipairs(D.ammoVendors) do
+ for _,row in ipairs(F.catalogue()) do
   local item,rank=F.bestStock(row,kind,ctx.level)
   if item and mapSuitable(row) then
    local rc,rx,ry=world(row.map,row.x,row.y)
@@ -260,5 +296,5 @@ function F.nearest(ctx,kind)
  -- If a candidate in the current map couldn't be compared in yards,
  -- prefer the local candidate rather than claiming a far-away one is nearest.
  if localUncertain and approx then return approx end
- return best or approx,not (best or approx) and "Kein erfasster passender Händler mit vergleichbarer Position." or nil
+ return best or approx,not (best or approx) and "Kein passender bekannter Händler mit vergleichbarer Position." or nil
 end

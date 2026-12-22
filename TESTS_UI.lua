@@ -782,7 +782,8 @@ do
  click(find("Button","BG",UIParent))
  local guide=find("Frame",nil,UIParent)
  click(find("Button","Munition kaufen",guide))
- assert(find("FontString","Noch keine eigenen Munitionshändler erfasst.",guide))
+ assert(find("FontString","Nächster bekannter Händler · Kugeln",guide))
+ assert(not find("Button","Eigene Position vergessen",guide))
  assert(#BegleiterGuideVendorDB==0)
  local visible=true
  MerchantFrame={IsShown=function()return visible end}
@@ -796,9 +797,9 @@ do
  ev.s.OnEvent(ev,"MERCHANT_SHOW")
  assert(#BegleiterGuideVendorDB==1)
  ev.s.OnEvent(ev,"MERCHANT_CLOSED");visible=false
- assert(find("FontString","Nächster erfasster Händler · Kugeln",guide))
+ assert(find("FontString","Nächster bekannter Händler · Kugeln",guide))
  assert(find("FontString","Testhändler · Sturmwind",guide))
- assert(find("FontString","Schweres Geschoss · ab Jägerstufe 10",guide))
+ assert(find("FontString","Schweres Geschoss · ab Jägerstufe 10 · Selbst erfasst",guide))
  click(find("Button","Karte",guide))
  local pin=find("Button",nil,mapCanvas)
  assert(pin and pin.shown and pin.icon.texture=="Interface/AddOns/BegleiterGuide/Media/AmmoIcon.tga")
@@ -820,18 +821,18 @@ do
  pin.s.OnClick(pin,"RightButton");callbacks.OpenMap_ViewChanged();assert(not pin.shown)
  OpenMapAPI=nil;OpenWorldMap=function(id)WorldMapFrame:SetMapID(id)end
  ammoSub=2;ev.s.OnEvent(ev,"PLAYER_EQUIPMENT_CHANGED")
- assert(find("FontString","Nächster erfasster Händler · Pfeile",guide))
+ assert(find("FontString","Nächster bekannter Händler · Pfeile",guide))
  ammoSub=16;ev.s.OnEvent(ev,"PLAYER_EQUIPMENT_CHANGED")
  assert(find("Button","Pfeile",guide) and find("Button","Kugeln",guide))
  click(find("Button","Kugeln",guide))
- assert(find("FontString","Nächster erfasster Händler · Kugeln",guide))
+ assert(find("FontString","Nächster bekannter Händler · Kugeln",guide))
  C_Map.GetPlayerMapPosition=function()return nil end
  click(find("Button","Neu suchen",guide))
  assert(find("FontString","Position nicht lesbar. Suche außerhalb der Instanz versuchen.",guide))
  assert(not find("Button","Karte",guide))
  C_Map.GetPlayerMapPosition=function()return vec(.32,.41) end
  click(find("Button","Neu suchen",guide));click(find("Button","Karte",guide))
- click(find("Button","Händler vergessen",guide));assert(#BegleiterGuideVendorDB==0 and not pin.shown)
+ click(find("Button","Eigene Position vergessen",guide));assert(#BegleiterGuideVendorDB==0 and not pin.shown)
  visible=true;ev.s.OnEvent(ev,"MERCHANT_SHOW");ev.s.OnEvent(ev,"MERCHANT_CLOSED")
  assert(#BegleiterGuideVendorDB==1)
  local observations=BegleiterGuideVendorDB

@@ -315,7 +315,7 @@ updateMarker=function()
    GameTooltip:AddLine(("%s · %s"):format(zoneName(markTarget.zone),
     (("%.1f / %.1f"):format(100*markTarget.x,100*markTarget.y):gsub("%.",","))))
    if markTarget.area then GameTooltip:AddLine("Ungefähres Suchgebiet, kein Live-Spawnpunkt.",.82,.77,.69) end
-   if markTarget.ammo then GameTooltip:AddLine("Selbst erfasster Händler; Position beim Besuch, Angebot vor Ort prüfen.",.82,.77,.69) end
+   if markTarget.ammo then GameTooltip:AddLine(markTarget.merchant and "Selbst erfasste Position; Angebot vor Ort prüfen." or "Mitgelieferter Händler; Position und Angebot vor Ort prüfen.",.82,.77,.69) end
    GameTooltip:AddLine("Rechtsklick: Markierung entfernen",.95,.79,.53)
    GameTooltip:Show()
   end)
@@ -373,7 +373,7 @@ local function watchMap()
 end
 local function showMapResult(row,id,opened)
  local x,y,label,area=M.mapLocation(row)
- markTarget=opened and id and x and {id=id,zone=row.zone,x=x,y=y,label=label,area=area,ammo=row.ammo,merchant=row.ammo and row or nil} or nil
+ markTarget=opened and id and x and {id=id,zone=row.zone,x=x,y=y,label=label,area=area,ammo=row.ammo,merchant=row.ammo and Ammo.observation(row) or nil} or nil
  syncMarkerButton()
  if markTarget then
   watchMap()
@@ -664,21 +664,21 @@ refresh=function()
    local kindText=kind=="arrow" and "Pfeile" or "Kugeln"
    if result then
     local v=result.row
-    ammoResult=v;ammoForget:Show()
+    ammoResult=Ammo.observation(v);ammoForget:SetShown(ammoResult~=nil)
     local coords=("%.1f / %.1f"):format(v.x*100,v.y*100):gsub("%.",",")
-    rowText(1,"Nächster erfasster Händler · "..kindText,v.name.." · "..zoneName(v.zone),nil,v)
-    rowText(2,"Passende Munition",Ammo.itemName(result.item).." · ab Jägerstufe "..result.rank)
-    rowText(3,"Beim Besuch erfasste Position",zoneName(v.zone).." · "..coords)
+    rowText(1,"Nächster bekannter Händler · "..kindText,v.name.." · "..zoneName(v.zone),nil,v)
+    rowText(2,"Passende Munition",Ammo.itemName(result.item).." · ab Jägerstufe "..result.rank.." · "..Ammo.stockOrigin(v,result.item))
+    rowText(3,ammoResult and "Beim Besuch erfasste Position" or "Position aus Quellliste",zoneName(v.zone).." · "..coords)
     local dist=result.yards and ("Ca. %d Yards Luftlinie"):format(math.floor(result.yards+.5)) or "Im Gebiet · Kartenabstand geschätzt"
     rowText(4,"Entfernung",dist)
-    foot:SetText(("Eigene Händler: %d · Ungefähre Position, kein Live-Bestand."):format(Ammo.count()))
+    foot:SetText(("Quellliste: %d · Eigene Händler: %d · Kein Live-Bestand."):format(Ammo.baseCount(),Ammo.count()))
    else
     rowText(1,"Munition kaufen · "..kindText,reason or "Kein passender Händler gefunden.")
     if Ammo.count()==0 then
      rowText(2,"So füllt sich deine Händlerliste","Öffne im Spiel ganz normal einen Händler, der Munition verkauft.")
      rowText(3,"Automatisch gespeichert","Position und Angebot werden lokal für deine Allianz-Charaktere erfasst.")
     end
-    foot:SetText(("Eigene Händler: %d · Nur selbst besuchte Händler werden berücksichtigt."):format(Ammo.count()))
+    foot:SetText(("Quellliste: %d · Eigene Händler: %d · Beim Händlerbesuch aktualisiert."):format(Ammo.baseCount(),Ammo.count()))
    end
   end
  elseif starterHelp then
@@ -806,7 +806,7 @@ local function build()
  destination=button(panel,"Gebietskarte öffnen",22,411,182,function(b) zoneMap(b.row) end)
  clearMarkerButton=button(panel,"Markierung entfernen",214,411,185,function() clearMarker(false) end);clearMarkerButton:Hide()
  ammoRefresh=button(panel,"Neu suchen",411,411,130,function() refresh() end);ammoRefresh:Hide()
- ammoForget=button(panel,"Händler vergessen",552,411,216,function()
+ ammoForget=button(panel,"Eigene Position vergessen",552,411,216,function()
   if ammoResult and not preview then
    if markTarget and markTarget.merchant==ammoResult then clearMarker(false) end
    Ammo.forget(ammoResult);refresh()

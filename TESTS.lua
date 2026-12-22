@@ -163,6 +163,14 @@ print("Kostensicherheit: leere, widersprüchliche und vorübergehend unlesbare D
 -- Empty on installation; synthetic test records (not distributable game data).
 do
  local F=A.ammo
+ local originalBase=D.ammoBase
+ assert(#D.ammoBase==78 and #D.ammoVendors==0)
+ local unique={}
+ for _,v in ipairs(D.ammoBase) do
+  assert(v.bundled and not unique[v.npc] and D.mapAliases[v.zone]==v.map);unique[v.npc]=true
+  for _,id in ipairs(v.items) do assert(F.items[id]) end
+ end
+ D.ammoBase={} -- isolate synthetic merchant observation tests
  assert(#D.ammoVendors==0)
  assert(#F.load(nil)==0)
  local sub=3
@@ -252,6 +260,17 @@ do
  local loaded=F.load({old[1],old[2],{name="bad",map=1,x=2,y=2,items={2512}}})
  assert(#loaded==2 and loaded[1].name=="Testhändler A")
  assert(F.forget(loaded[1]) and F.count()==1)
+ -- A local observation supersedes the bundled coordinates without
+ -- pretending unseen source stock was seen locally.
+ D.ammoBase={{npc=999002,name="Bundled sample",map=1453,zone=84,x=.8,y=.8,items={3030,11285},ammo=true,bundled=true}}
+ local rows=F.catalogue()
+ assert(#rows==1 and rows[1].name=="Testhändler B" and rows[1].x==.3 and rows[1].y==.4)
+ assert(F.observation(rows[1])==loaded[1] and F.stockOrigin(rows[1],11285)=="Selbst erfasst" and F.stockOrigin(rows[1],3030)=="Quellliste")
+ assert(#loaded[1].items==2 and #rows[1].items==3)
+ assert(F.forget(F.observation(rows[1])))
+ rows=F.catalogue();assert(#rows==1 and rows[1].bundled and rows[1].x==.8 and not F.observation(rows[1]))
+ D.ammoBase=originalBase
+ assert(F.baseCount()==78 and F.count()==0 and #F.catalogue()==78)
 end
 print("Munition: eigene Beobachtungen, geschlossene Händler, Duplikate, Sortiment, lokale Speicherung, Karten und sichere Fallbacks: OK")
 
