@@ -1,5 +1,4 @@
-# CurseForge auto-packager: keep the installable addon folder unchanged.
-package-as: CompanionTrail
+package-as: BegleiterGuide
 enable-nolib-creation: no
 ignore:
     - README.md
@@ -7,5 +6,4 @@ ignore:
     - TESTS_UI.lua
     - docs
     - download
-move-folders:
-    CompanionTrail/BegleiterGuide: BegleiterGuide
+    - build_zip.py

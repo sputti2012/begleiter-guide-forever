@@ -79,7 +79,7 @@ Settings={RegisterCanvasLayoutCategory=function(box) opts=box;return {GetID=func
 local function load(db)
  frames={};BegleiterGuideDB=db
  local a={}
- for _,file in ipairs({"Data","Model","CornerResize","MinimapLauncher","UI"}) do assert(loadfile("BegleiterGuide/"..file..".lua"))("BegleiterGuide",a) end
+ for _,file in ipairs({"Data","Model","CornerResize","MinimapLauncher","UI"}) do assert(loadfile(""..file..".lua"))("BegleiterGuide",a) end
  local f=frames[1];f.s.OnEvent(f,"PLAYER_LOGIN");return f
 end
 local function find(kind,ss,parent)

@@ -1,5 +1,5 @@
 local A={}
-for _,file in ipairs({"Data","Model"}) do assert(loadfile("BegleiterGuide/"..file..".lua"))("BegleiterGuide",A) end
+for _,file in ipairs({"Data","Model"}) do assert(loadfile(""..file..".lua"))("BegleiterGuide",A) end
 local M,D=A.model,A.data
 assert(#D.beasts>=15)
 for _,b in ipairs(D.beasts) do

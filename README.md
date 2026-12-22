@@ -1,6 +1,6 @@
 # Begleiter-Guide für WoW Forever
 
-**0.1.10 · Deutsch · Allianz, Stufe 1–60 · Trainer- und Tierfundortkarte live bestätigt; Lernerkennung noch nicht vollständig live geprüft**
+**0.1.11 · Deutsch · Allianz, Stufe 1–60 · Trainer- und Tierfundortkarte live bestätigt; Lernerkennung noch nicht vollständig live geprüft**
 
 Ein kleines, eigenständiges Jäger-Addon für die Fragen: Welches meiner Tiere passt zum Leveln? Wo lerne ich die nächste Fähigkeit? DaylightUI ist nicht erforderlich.
 
@@ -40,3 +40,7 @@ Kostenloses, inoffizielles Fanprojekt. Nicht von Blizzard oder DaylightUI entwic
 - Kartenreferenzen: [Karrina](https://wowcalc.net/en/forever/map/eastern-kingdoms/stormwind-city?m=npc-5567), [Küstenkriecher](https://guide.wow4ever.se/en/npc/1216), [Wood Lurker](https://www.foreverwiki.net/w/Wood_Lurker/), [Green Recluse](https://guide.wow4ever.se/en/npc/569), [Beißen Rang 3](https://www.wowhead.com/forever/spell=17256/bite)
 - [OpenMap-Karten-API](https://github.com/openmap-world/openmap/blob/main/docs/api.md), [Peria in Dun Morogh](https://wowforever.gg/en/atlas/knowledge/npcs/peria-lamenur-n2878/), [Grif und Belia](https://questing.wiki/wow-forever/quests/6086/)
 - [Blizzards Forever-Weltkarte](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_WorldMap/Blizzard_WorldMap.lua) und [Dokumentation des Forever-Zauberbuchs](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/SpellBookDocumentation.lua)
+
+## Paket erstellen
+
+`python3 build_zip.py` erstellt das Installations-ZIP aus den Quelldateien im Repository-Hauptordner. CurseForge verpackt denselben Dateiinhalt über `.pkgmeta`; der Addon-Ordner im Spiel bleibt unverändert.
