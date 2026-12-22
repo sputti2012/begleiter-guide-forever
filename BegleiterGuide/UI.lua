@@ -368,7 +368,7 @@ local function cardData(card,p)
  local future=p and p.future
  card.source:SetText(source and describe(source,isTrainer)
    or (future and ("Erste bekannte Quelle ab Jägerstufe "..future.lo))
-   or (p and "Keine passende Quelle in dieser Alpha" or ""))
+   or (p and "Keine passende Quelle in dieser Version" or ""))
  local route=""
  if source then
   route=isTrainer and source.where or zoneName(source.zone)
@@ -438,7 +438,7 @@ refresh=function()
   sub:SetText(unlock and (unlock.name.." · Kharanos, Dun Morogh") or "Sprich auf Stufe 10 mit deinem Jäger-Ausbilder.")
   tag:SetText("")
  else
-  hero:SetText("Diese Alpha unterstützt Allianz-Jäger von Stufe 1 bis 60.")
+  hero:SetText("Der Guide unterstützt Allianz-Jäger von Stufe 1 bis 60.")
   sub:SetText("Über Optionen → AddOns lässt sich die Vorschau öffnen.")
   tag:SetText("")
  end
