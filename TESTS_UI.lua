@@ -764,7 +764,7 @@ do
  function IsInInstance()return false end
  local function vec(x,y)return {GetXY=function()return x,y end}end
  CreateVector2D=vec
- C_Map.GetPlayerMapPosition=function(id,unit)assert(id==1453 and unit=="player");return vec(.618,.362) end
+ C_Map.GetPlayerMapPosition=function(id,unit)assert(id==1453 and unit=="player");return vec(.32,.41) end
  C_Map.GetBestMapForUnit=function()return 1453 end
  C_Map.GetMapInfo=function(id)if id==1453 then return {name="Sturmwind"} end end
  C_Map.GetWorldPosFromMapPos=function(id,p)if id==1453 then local x,y=p:GetXY();return 0,vec(x*1000,y*1000) end end
@@ -777,17 +777,32 @@ do
  WorldMapFrame={GetCanvas=function()return mapCanvas end,GetMapID=function()return active end,OnMapChanged=function()end}
  function WorldMapFrame:SetMapID(id) active=id;self:OnMapChanged() end
  OpenWorldMap=function(id)WorldMapFrame:SetMapID(id)end
+ BegleiterGuideVendorDB=nil
  local ev=load({})
  click(find("Button","BG",UIParent))
  local guide=find("Frame",nil,UIParent)
  click(find("Button","Munition kaufen",guide))
- assert(find("FontString","Nächster bekannter Händler · Kugeln",guide))
- assert(find("FontString","Thulman Flintcrag · Sturmwind",guide))
+ assert(find("FontString","Noch keine eigenen Munitionshändler erfasst.",guide))
+ assert(#BegleiterGuideVendorDB==0)
+ local visible=true
+ MerchantFrame={IsShown=function()return visible end}
+ local oldUnitName=UnitName
+ function UnitName(unit)if unit=="npc" then return "Testhändler" end return oldUnitName(unit) end
+ function UnitGUID(unit)if unit=="npc" then return "Creature-0-1-2-3-999001-00001" end end
+ function UnitIsPlayer()return false end
+ function GetMerchantNumItems()return 2 end
+ function GetMerchantItemID(i)return ({2519,2515})[i] end
+ ev.s.OnEvent(ev,"MERCHANT_UPDATE");assert(#BegleiterGuideVendorDB==0)
+ ev.s.OnEvent(ev,"MERCHANT_SHOW")
+ assert(#BegleiterGuideVendorDB==1)
+ ev.s.OnEvent(ev,"MERCHANT_CLOSED");visible=false
+ assert(find("FontString","Nächster erfasster Händler · Kugeln",guide))
+ assert(find("FontString","Testhändler · Sturmwind",guide))
  assert(find("FontString","Schweres Geschoss · ab Jägerstufe 10",guide))
  click(find("Button","Karte",guide))
  local pin=find("Button",nil,mapCanvas)
  assert(pin and pin.shown and pin.icon.texture=="Interface/AddOns/BegleiterGuide/Media/AmmoIcon.tga")
- assert(pin.caption.text=="Thulman Flintcrag")
+ assert(pin.caption.text=="Testhändler")
  click(find("Button","×",guide));assert(pin.shown)
  pin.s.OnClick(pin,"RightButton");assert(not pin.shown)
  click(find("Button","BG",UIParent));click(find("Button","Munition kaufen",guide))
@@ -801,21 +816,43 @@ do
   ArtTopLevel=function()return 200 end,
  }
  OpenWorldMap=function()active=1415 end
- click(find("Button","Karte",guide));assert(pin.shown and glide and math.abs(pin.point[4]-161.8)<1e-8)
+ click(find("Button","Karte",guide));assert(pin.shown and glide and math.abs(pin.point[4]-132)<1e-8)
  pin.s.OnClick(pin,"RightButton");callbacks.OpenMap_ViewChanged();assert(not pin.shown)
  OpenMapAPI=nil;OpenWorldMap=function(id)WorldMapFrame:SetMapID(id)end
  ammoSub=2;ev.s.OnEvent(ev,"PLAYER_EQUIPMENT_CHANGED")
- assert(find("FontString","Nächster bekannter Händler · Pfeile",guide))
+ assert(find("FontString","Nächster erfasster Händler · Pfeile",guide))
  ammoSub=16;ev.s.OnEvent(ev,"PLAYER_EQUIPMENT_CHANGED")
  assert(find("Button","Pfeile",guide) and find("Button","Kugeln",guide))
  click(find("Button","Kugeln",guide))
- assert(find("FontString","Nächster bekannter Händler · Kugeln",guide))
+ assert(find("FontString","Nächster erfasster Händler · Kugeln",guide))
  C_Map.GetPlayerMapPosition=function()return nil end
  click(find("Button","Neu suchen",guide))
  assert(find("FontString","Position nicht lesbar. Suche außerhalb der Instanz versuchen.",guide))
  assert(not find("Button","Karte",guide))
+ C_Map.GetPlayerMapPosition=function()return vec(.32,.41) end
+ click(find("Button","Neu suchen",guide));click(find("Button","Karte",guide))
+ click(find("Button","Händler vergessen",guide));assert(#BegleiterGuideVendorDB==0 and not pin.shown)
+ visible=true;ev.s.OnEvent(ev,"MERCHANT_SHOW");ev.s.OnEvent(ev,"MERCHANT_CLOSED")
+ assert(#BegleiterGuideVendorDB==1)
+ local observations=BegleiterGuideVendorDB
+ ev=load({});assert(#BegleiterGuideVendorDB==1 and BegleiterGuideVendorDB[1].name==observations[1].name)
+ click(find("Button","BG",UIParent));guide=find("Frame",nil,UIParent)
  click(find("Button","Vorschau testen",opts))
  assert(not find("Button","Munition kaufen",guide).enabled)
+ -- Collection also works when playing a non-hunter and there is no guide
+ -- launcher. Only a genuine opened vendor is recorded, not stale callbacks.
+ class="WARRIOR";BegleiterGuideVendorDB=nil
+ local delayed={}
+ C_Timer={After=function(_,fn)delayed[#delayed+1]=fn end}
+ visible=false;ev=load({})
+ ev.s.OnEvent(ev,"MERCHANT_SHOW");ev.s.OnEvent(ev,"MERCHANT_CLOSED")
+ visible=true;for _,fn in ipairs(delayed) do fn() end
+ assert(#BegleiterGuideVendorDB==0)
+ ev.s.OnEvent(ev,"MERCHANT_SHOW");assert(#BegleiterGuideVendorDB==1)
+ ev.s.OnEvent(ev,"MERCHANT_CLOSED")
+ assert(not find("Button","BG",UIParent))
+ class="HUNTER";C_Timer=nil
+ UnitName=oldUnitName;MerchantFrame=nil
 end
 print("Munition-UI: Händler, Waffenwechsel, manuelle Wahl, Kartenmarker, Entfernen, Positionsverlust, Vorschau: OK")
 

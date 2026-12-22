@@ -84,11 +84,133 @@ function F.position(ctx)
  if not validPoint(x,y) or (x==0 and y==0) then return end
  return map,x,y
 end
+-- Local observations only. Merchant names, map identity and stock come
+-- from the player's currently open merchant window. No external dataset.
+local function safeName(s)
+ return readable(s,"string") and #s>0 and #s<=200 and not s:find("[|%z\1-\31]")
+end
+local function int(n)
+ return number(n) and n>0 and n%1==0 and n<1000000000
+end
+local function zoneFor(map,name)
+ for key,id in pairs(D.mapAliases) do if id==map then return key end end
+ local key=-1000000-map
+ D.mapAliases[key]=map
+ D.zone[key]={name,name,key}
+ return key
+end
+local function cleanedItems(items)
+ local out,seen={},{}
+ if type(items)=="table" then
+  for _,id in ipairs(items) do
+   if int(id) and F.items[id] and not seen[id] then out[#out+1]=id;seen[id]=true end
+  end
+ end
+ table.sort(out)
+ return out
+end
+function F.load(raw)
+ local out={}
+ if type(raw)=="table" then
+  for _,r in ipairs(raw) do
+   if type(r)=="table" and safeName(r.name) and safeName(r.mapName) and int(r.map)
+      and validPoint(r.x,r.y) and not (r.x==0 and r.y==0) then
+    local items=cleanedItems(r.items)
+    if #items>0 then
+     out[#out+1]={npc=int(r.npc) and r.npc or nil,name=r.name,mapName=r.mapName,map=r.map,
+       zone=zoneFor(r.map,r.mapName),x=r.x,y=r.y,items=items,ammo=true}
+    end
+   end
+  end
+ end
+ D.ammoVendors=out
+ return out
+end
+local function observeContext()
+ if read("string",UnitFactionGroup,"player")~="Alliance" then return end
+ if read("boolean",InCombatLockdown) or read("boolean",UnitIsPlayer,"npc") then return end
+ local name=read("string",UnitName,"npc")
+ if not safeName(name) then return end
+ local guid=read("string",UnitGUID,"npc")
+ local npc=guid and tonumber(guid:match("^Creature%-%d+%-%d+%-%d+%-%d+%-(%d+)%-"))
+ if guid and not npc then return end -- never record a player or another unit type
+ local map=read("number",C_Map and C_Map.GetBestMapForUnit,"player")
+ if not int(map) then return end
+ local mapInfo=read("table",C_Map and C_Map.GetMapInfo,map)
+ local mapName=mapInfo and mapInfo.name
+ if not safeName(mapName) then return end
+ local _,x,y=F.position({activeMap=map})
+ if not x then return end
+ return {npc=npc,name=name,map=map,mapName=mapName,x=x,y=y,guid=guid}
+end
+function F.begin()
+ F.session={context=observeContext()}
+end
+function F.finish() F.session=nil end
+local function listedItem(i)
+ local id=read("number",GetMerchantItemID,i)
+ if not int(id) then
+  local link=read("string",GetMerchantItemLink,i)
+  id=link and tonumber(link:match("|Hitem:(%d+)"))
+ end
+ if int(id) and F.items[id] then return id end
+end
+local function findObservation(ctx)
+ for i,row in ipairs(D.ammoVendors) do
+  if row.map==ctx.map then
+   if ctx.npc and row.npc then
+    if row.npc==ctx.npc then return row,i end
+   elseif row.name==ctx.name and distance(ctx.x,ctx.y,row.x,row.y)<=.018 then
+    return row,i
+   end
+  end
+ end
+end
+function F.scan()
+ if not F.session or not MerchantFrame or not read("boolean",MerchantFrame.IsShown,MerchantFrame) then return false end
+ local live=observeContext()
+ if not live then return false end
+ local first=F.session.context
+ if first then
+  if live.map~=first.map or live.name~=first.name or
+    (live.guid and first.guid and live.guid~=first.guid) or
+    distance(live.x,live.y,first.x,first.y)>.018 then return false end
+ else
+  F.session.context=live;first=live
+ end
+ local n=read("number",GetMerchantNumItems)
+ if not int(n) or n>1000 then return false end
+ local observed={}
+ for i=1,n do local id=listedItem(i);if id then observed[#observed+1]=id end end
+ local items=cleanedItems(observed)
+ if #items==0 then return false end
+ local row=findObservation(first)
+ local merged={}
+ if row then for _,id in ipairs(row.items) do merged[#merged+1]=id end end
+ for _,id in ipairs(items) do merged[#merged+1]=id end
+ merged=cleanedItems(merged)
+ local npc=first.npc or live.npc or (row and row.npc)
+ if row and row.x==first.x and row.y==first.y and row.name==first.name and row.npc==npc
+    and #row.items==#merged then return false end
+ if row then
+  -- Keep the same table identity so an existing map pin can still be
+  -- associated with this learned merchant and removed when forgotten.
+  row.npc=npc;row.name=first.name;row.mapName=first.mapName;row.x=first.x;row.y=first.y;row.items=merged
+ else
+  D.ammoVendors[#D.ammoVendors+1]={npc=npc,name=first.name,map=first.map,mapName=first.mapName,
+    zone=zoneFor(first.map,first.mapName),x=first.x,y=first.y,items=merged,ammo=true}
+ end
+ return true
+end
+function F.forget(row)
+ for i,r in ipairs(D.ammoVendors) do if r==row then table.remove(D.ammoVendors,i);return true end end
+end
+function F.count() return #D.ammoVendors end
 local function mapSuitable(row)
  local info=read("table",C_Map and C_Map.GetMapInfo,row.map)
  if info and readable(info.name,"string") then
   local actual=M.zone(nil,info.name)
-  if actual and actual~=row.zone then return false end
+  if actual and actual~=row.zone and info.name~=row.mapName then return false end
  end
  return true
 end
@@ -99,6 +221,7 @@ function F.nearest(ctx,kind)
  if ctx.faction~="Alliance" then return nil,"Nur für Allianz-Jäger verfügbar." end
  if kind~="arrow" and kind~="bullet" then return nil,"Munitionstyp wählen." end
  if not number(ctx.level) or ctx.level<1 or ctx.level>60 then return nil,"Jägerstufe nicht lesbar." end
+ if F.count()==0 then return nil,"Noch keine eigenen Munitionshändler erfasst." end
  local map,x,y=F.position(ctx)
  if not map then return nil,"Position nicht lesbar. Suche außerhalb der Instanz versuchen." end
  local c,u,v=world(map,x,y)
@@ -108,7 +231,7 @@ function F.nearest(ctx,kind)
  local function prefer(current,row,id,rank,d,units)
   if not number(d) then return current end
   if not current or d<current.score or (d==current.score and rank>current.rank) or
-    (d==current.score and rank==current.rank and row.npc<current.row.npc) then
+    (d==current.score and rank==current.rank and (row.name..":"..tostring(row.npc or ""))<(current.row.name..":"..tostring(current.row.npc or ""))) then
    return {row=row,item=id,rank=rank,score=d,yards=units and d or nil}
   end
   return current
@@ -137,5 +260,5 @@ function F.nearest(ctx,kind)
  -- If a candidate in the current map couldn't be compared in yards,
  -- prefer the local candidate rather than claiming a far-away one is nearest.
  if localUncertain and approx then return approx end
- return best or approx,not (best or approx) and "Kein passender bekannter Händler mit vergleichbarer Position." or nil
+ return best or approx,not (best or approx) and "Kein erfasster passender Händler mit vergleichbarer Position." or nil
 end

@@ -160,20 +160,11 @@ do
 end
 print("Kostensicherheit: leere, widersprüchliche und vorübergehend unlesbare Daten: OK")
 
--- Ammunition: known vendor records, correct rank and weapon class, exact
--- distance on a common world map, safe fallback without a common projection.
+-- Empty on installation; synthetic test records (not distributable game data).
 do
  local F=A.ammo
- local ids,zones={},{}
- for _,row in ipairs(D.ammoVendors) do
-  assert(not ids[row.npc] and row.ammo and D.mapAliases[row.zone]==row.map)
-  ids[row.npc]=true;zones[row.map]=true
-  assert(row.x>=0 and row.x<=1 and row.y>=0 and row.y<=1)
-  assert(#row.items>0)
-  for _,id in ipairs(row.items) do assert(F.items[id]) end
- end
- local count=0;for _ in pairs(zones) do count=count+1 end
- assert(#D.ammoVendors==78 and count==34 and not ids[3322] and not ids[13217])
+ assert(#D.ammoVendors==0)
+ assert(#F.load(nil)==0)
  local sub=3
  GetInventoryItemID=function(_,slot) assert(slot==18);return 123 end
  GetInventorySlotInfo=function(name) assert(name=="RangedSlot");return 18 end
@@ -184,50 +175,85 @@ do
  local row={items={2512,2515,3030,11285,2516,2519,3033,11284}}
  assert(F.bestStock(row,"arrow",1)==2512 and F.bestStock(row,"arrow",24)==2515)
  assert(F.bestStock(row,"bullet",25)==3033 and F.bestStock(row,"bullet",60)==11284)
- local map,px,py=1453,.618,.362
+ local map,px,py=1453,.2,.3
  local function vec(x,y)return {GetXY=function()return x,y end}end
  CreateVector2D=vec
  C_Map={
+  GetBestMapForUnit=function(unit)assert(unit=="player");return map end,
+  GetMapInfo=function(id)return {name=({[1453]="Sturmwind",[1436]="Westfall",[9999]="Testgebiet"})[id] or "Testkarte"} end,
   GetPlayerMapPosition=function(id,unit)assert(id==map and unit=="player");return vec(px,py) end,
   GetWorldPosFromMapPos=function(id,p)
    local x,y=p:GetXY()
    if id==1453 then return 0,vec(x*1000,y*1000) end
    if id==1436 then return 0,vec(5000+x*1000,5000+y*1000) end
-   if id==1457 then return 1,vec(x*1000,y*1000) end
+   if id==9999 then return 1,vec(x*1000,y*1000) end
    if id==1419 then return 0,vec(5500+x*1000,5500+y*1000) end
   end,
   GetMapWorldSize=function()return 1000,1000 end,
  }
  IsInInstance=function()return false end
+ InCombatLockdown=function()return false end
+ local faction="Alliance"
+ UnitFactionGroup=function()return faction end
+ UnitIsPlayer=function()return false end
+ local visible,name,npc=true,"Testhändler A",999001
+ MerchantFrame={IsShown=function()return visible end}
+ UnitName=function(unit)assert(unit=="npc");return name end
+ UnitGUID=function(unit)assert(unit=="npc");return "Creature-0-1-2-3-"..npc.."-00001" end
+ local stock={2519,2515,12345}
+ GetMerchantNumItems=function()return #stock end
+ GetMerchantItemID=function(i)return stock[i] end
+ function BuyMerchantItem()error("Never buy items")end
+ assert(not F.scan())
+ F.begin();assert(F.scan() and F.count()==1)
+ assert(not F.scan() and F.count()==1)
+ assert(D.ammoVendors[1].npc==999001 and #D.ammoVendors[1].items==2)
+ stock={2519};assert(not F.scan() and #D.ammoVendors[1].items==2)
+ stock={3033,2519};assert(F.scan() and #D.ammoVendors[1].items==3)
+ -- Delayed events cannot add another merchant after closing or changing identity.
+ name="Testhändler B";npc=999002;assert(not F.scan() and F.count()==1)
+ F.finish();assert(not F.scan())
+ px,py=.3,.4;stock={11285,2515};F.begin();assert(F.scan() and F.count()==2);F.finish()
+ map=1436;px,py=.5,.5;name="Testhändler C";npc=999003;stock={2516};F.begin();assert(F.scan());F.finish()
+ map=9999;px,py=.2,.3;name="Testhändler D";npc=999004;stock={2515};F.begin();assert(F.scan());F.finish()
+ assert(D.mapAliases[D.ammoVendors[4].zone]==9999)
+ -- Secret or unavailable GUID falls back to the exact visible merchant name
+ -- and nearby point; unreadable item ID can use a readable item link.
+ UnitGUID=function()return nil end
+ GetMerchantItemID=function()return nil end
+ GetMerchantItemLink=function(i)return "|Hitem:"..stock[i]..":0|h[Test]|h" end
+ F.begin();assert(not F.scan() and F.count()==4);F.finish()
  local ctx={level=22,faction="Alliance",activeMap=map}
- local r=F.nearest(ctx,"bullet")
- assert(r.row.npc==5510 and r.item==2519 and r.yards<1)
- px,py=.584,.69
- r=F.nearest(ctx,"arrow");assert(r.row.npc==1297 and r.item==2515)
- ctx.level=40;r=F.nearest(ctx,"arrow");assert(r.row.npc==1298 and r.item==11285)
+ local r=F.nearest(ctx,"arrow");assert(r and r.row.name=="Testhändler D")
+ map=1453;ctx.activeMap=map;px,py=.2,.3
+ r=F.nearest(ctx,"bullet");assert(r.row.name=="Testhändler A" and r.item==2519 and r.yards<1)
+ ctx.level=40;px,py=.3,.4
+ r=F.nearest(ctx,"arrow");assert(r.row.name=="Testhändler B" and r.item==11285)
  map=1419;ctx.activeMap=map;px,py=.05,.03
  r=F.nearest(ctx,"bullet");assert(r.row.map==1436 and r.yards>0,"cross-zone fallback")
- -- Coincident coordinates on another continent must not win.
- map=1457;ctx.activeMap=map;px,py=.584,.69
- r=F.nearest(ctx,"arrow");assert(r and r.row.map==1457)
+ map=9999;ctx.activeMap=map;px,py=.2,.3
+ r=F.nearest(ctx,"arrow");assert(r and r.row.map==9999)
  C_Map.GetWorldPosFromMapPos=nil;C_Map.GetMapWorldSize=nil
- r=F.nearest(ctx,"arrow");assert(r and not r.yards and r.row.map==1457)
- -- If one local conversion fails, include all local points in the estimate.
- map=1453;ctx.activeMap=map;ctx.level=40;px,py=.584,.69
+ r=F.nearest(ctx,"arrow");assert(r and not r.yards and r.row.map==9999)
+ map=1453;ctx.activeMap=map;px,py=.2,.3
  C_Map.GetWorldPosFromMapPos=function(id,p)
-  local x,y=p:GetXY()
-  if id==1453 and x==.584 and y==.69 then return 0,vec(x*1000,y*1000) end
-  if id==1453 and x~=.640 then return 0,vec(x*1000,y*1000) end
+  local x,y=p:GetXY();if id==1453 and x~=.3 then return 0,vec(x*1000,y*1000) end
  end
- r=F.nearest(ctx,"arrow");assert(r and r.row.npc==1298 and not r.yards,"partial local projections must choose nearest among all")
+ r=F.nearest(ctx,"arrow");assert(r and r.row.name=="Testhändler A" and not r.yards)
  IsInInstance=function()error("restricted")end;assert(not F.nearest(ctx,"arrow"))
- ctx.faction="Horde";assert(not F.nearest(ctx,"arrow"));ctx.faction="Alliance"
  IsInInstance=function()return true end;assert(not F.nearest(ctx,"arrow"))
  IsInInstance=function()return false end
- C_Map.GetPlayerMapPosition=function()return nil end;assert(not F.nearest(ctx,"arrow"))
+ ctx.faction="Horde";assert(not F.nearest(ctx,"arrow"));ctx.faction="Alliance"
+ faction="Horde";F.begin();assert(not F.scan());F.finish();faction="Alliance"
+ visible=false;F.begin();assert(not F.scan());F.finish();visible=true
  C_Map.GetPlayerMapPosition=function()return vec(0,0) end;assert(not F.nearest(ctx,"arrow"))
+ F.begin();assert(not F.scan());F.finish()
+ local old=D.ammoVendors
+ local loaded=F.load({old[1],old[2],{name="bad",map=1,x=2,y=2,items={2512}}})
+ assert(#loaded==2 and loaded[1].name=="Testhändler A")
+ assert(F.forget(loaded[1]) and F.count()==1)
 end
-print("Munition: 78 Händler, 34 Karten, Waffenklasse, Ränge, Kontinent und sichere Entfernungs-Fallbacks: OK")
+print("Munition: eigene Beobachtungen, geschlossene Händler, Duplikate, Sortiment, lokale Speicherung, Karten und sichere Fallbacks: OK")
 
 -- Both the curated guide and exact matches outside it can trigger a real
 -- learning notification. A pet learning something is not the hunter learning.

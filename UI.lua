@@ -4,7 +4,8 @@ local M,D,T=A.model,A.data,A.theme
 local C=T.color
 local Training,Ammo=A.training,A.ammo
 local ammoView,ammoOverride=false,nil
-local ammoButton,ammoRefresh,ammoArrows,ammoBullets
+local ammoButton,ammoRefresh,ammoArrows,ammoBullets,ammoForget,ammoResult
+local merchantEpoch=0
 local db, panel, anchor, setMinimapVisible, category, ctx
 local stopCornerResize, syncSizeLabels
 local preview, dragging, tab, hunter=false,false,"Für dich",false
@@ -314,7 +315,7 @@ updateMarker=function()
    GameTooltip:AddLine(("%s · %s"):format(zoneName(markTarget.zone),
     (("%.1f / %.1f"):format(100*markTarget.x,100*markTarget.y):gsub("%.",","))))
    if markTarget.area then GameTooltip:AddLine("Ungefähres Suchgebiet, kein Live-Spawnpunkt.",.82,.77,.69) end
-   if markTarget.ammo then GameTooltip:AddLine("Bekannter Munitionshändler; Angebot vor Ort prüfen.",.82,.77,.69) end
+   if markTarget.ammo then GameTooltip:AddLine("Selbst erfasster Händler; Position beim Besuch, Angebot vor Ort prüfen.",.82,.77,.69) end
    GameTooltip:AddLine("Rechtsklick: Markierung entfernen",.95,.79,.53)
    GameTooltip:Show()
   end)
@@ -372,7 +373,7 @@ local function watchMap()
 end
 local function showMapResult(row,id,opened)
  local x,y,label,area=M.mapLocation(row)
- markTarget=opened and id and x and {id=id,zone=row.zone,x=x,y=y,label=label,area=area,ammo=row.ammo} or nil
+ markTarget=opened and id and x and {id=id,zone=row.zone,x=x,y=y,label=label,area=area,ammo=row.ammo,merchant=row.ammo and row or nil} or nil
  syncMarkerButton()
  if markTarget then
   watchMap()
@@ -423,7 +424,7 @@ local function zoneMap(row)
  end
  local id
  local known=mapInfo(canonical)
- if canonical and known and (not readable(known.name,"string") or not M.zone(nil,known.name) or matches(known)) then
+ if canonical and known and (not readable(known.name,"string") or not M.zone(nil,known.name) or matches(known) or (row.ammo and known.name==row.mapName)) then
   id=canonical
  elseif canonical and not known then
   local om=OpenMapAPI
@@ -633,7 +634,7 @@ refresh=function()
  local starterHelp=not ammoView and (phase=="prepare" or (supported and not ctx.pet and level==10))
  ammoButton:SetShown(main and (supported or phase=="prepare"))
  ammoButton:SetEnabled(not preview)
- ammoRefresh:SetShown(ammoView);ammoArrows:Hide();ammoBullets:Hide()
+ ammoRefresh:SetShown(ammoView);ammoArrows:Hide();ammoBullets:Hide();ammoForget:Hide();ammoResult=nil
  overviewHeading:SetShown(main and supported and not starterHelp)
  footerBox:SetShown(main and supported and not starterHelp)
  local upcoming=main and supported and not starterHelp and M.nextUpgrade(ctx)
@@ -663,16 +664,21 @@ refresh=function()
    local kindText=kind=="arrow" and "Pfeile" or "Kugeln"
    if result then
     local v=result.row
+    ammoResult=v;ammoForget:Show()
     local coords=("%.1f / %.1f"):format(v.x*100,v.y*100):gsub("%.",",")
-    rowText(1,"Nächster bekannter Händler · "..kindText,v.name.." · "..zoneName(v.zone),nil,v)
+    rowText(1,"Nächster erfasster Händler · "..kindText,v.name.." · "..zoneName(v.zone),nil,v)
     rowText(2,"Passende Munition",Ammo.itemName(result.item).." · ab Jägerstufe "..result.rank)
-    rowText(3,"Fundort",zoneName(v.zone).." · "..coords)
+    rowText(3,"Beim Besuch erfasste Position",zoneName(v.zone).." · "..coords)
     local dist=result.yards and ("Ca. %d Yards Luftlinie"):format(math.floor(result.yards+.5)) or "Im Gebiet · Kartenabstand geschätzt"
     rowText(4,"Entfernung",dist)
-    foot:SetText("Bekannte Händlerposition · keine Wegstrecke oder Live-Bestandsprüfung.")
+    foot:SetText(("Eigene Händler: %d · Ungefähre Position, kein Live-Bestand."):format(Ammo.count()))
    else
     rowText(1,"Munition kaufen · "..kindText,reason or "Kein passender Händler gefunden.")
-    foot:SetText("Die Suche nutzt deine aktuelle Position und bekannte Händlerdaten.")
+    if Ammo.count()==0 then
+     rowText(2,"So füllt sich deine Händlerliste","Öffne im Spiel ganz normal einen Händler, der Munition verkauft.")
+     rowText(3,"Automatisch gespeichert","Position und Angebot werden lokal für deine Allianz-Charaktere erfasst.")
+    end
+    foot:SetText(("Eigene Händler: %d · Nur selbst besuchte Händler werden berücksichtigt."):format(Ammo.count()))
    end
   end
  elseif starterHelp then
@@ -800,6 +806,12 @@ local function build()
  destination=button(panel,"Gebietskarte öffnen",22,411,182,function(b) zoneMap(b.row) end)
  clearMarkerButton=button(panel,"Markierung entfernen",214,411,185,function() clearMarker(false) end);clearMarkerButton:Hide()
  ammoRefresh=button(panel,"Neu suchen",411,411,130,function() refresh() end);ammoRefresh:Hide()
+ ammoForget=button(panel,"Händler vergessen",552,411,216,function()
+  if ammoResult and not preview then
+   if markTarget and markTarget.merchant==ammoResult then clearMarker(false) end
+   Ammo.forget(ammoResult);refresh()
+  end
+ end);ammoForget:Hide()
  ammoArrows=button(panel,"Pfeile",22,365,136,function() ammoOverride="arrow";refresh() end);ammoArrows:Hide()
  ammoBullets=button(panel,"Kugeln",169,365,136,function() ammoOverride="bullet";refresh() end);ammoBullets:Hide()
  footerBox=T.box(panel,22,443,746,53,6,C.card,C.cardBorder,1)
@@ -1069,6 +1081,7 @@ f:SetScript("OnEvent",function(self,event,unit)
   hunter=readable(class,"string") and class=="HUNTER"
   if type(BegleiterGuideDB)~="table" then BegleiterGuideDB={} end
   db=BegleiterGuideDB
+  BegleiterGuideVendorDB=Ammo.load(BegleiterGuideVendorDB)
   if type(db.manual)~="table" then db.manual={} end
   db.hunterRanks=Training.sanitize(db.hunterRanks)
   for k,v in pairs(db.manual) do if not D.abilities[k] or type(v)~="number" or v~=v or not D.abilities[k].levels[v] then db.manual[k]=nil end end
@@ -1092,9 +1105,23 @@ f:SetScript("OnEvent",function(self,event,unit)
    setMinimapVisible=setVisible
   end
   for _,name in ipairs({"PLAYER_LEVEL_UP","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","PLAYER_EQUIPMENT_CHANGED","UNIT_PET","UNIT_LEVEL",
-                          "SPELLS_CHANGED","SPELL_TEXT_UPDATE","TRAINER_SHOW","TRAINER_UPDATE","TRAINER_CLOSED","CHAT_MSG_SYSTEM","UNIT_PET_TRAINING_POINTS","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED"}) do self:RegisterEvent(name) end
+                          "SPELLS_CHANGED","SPELL_TEXT_UPDATE","MERCHANT_SHOW","MERCHANT_UPDATE","MERCHANT_CLOSED","TRAINER_SHOW","TRAINER_UPDATE","TRAINER_CLOSED","CHAT_MSG_SYSTEM","UNIT_PET_TRAINING_POINTS","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED"}) do self:RegisterEvent(name) end
  elseif event=="DISPLAY_SIZE_CHANGED" or event=="UI_SCALE_CHANGED" then apply();placeLearnToast()
  elseif event=="PLAYER_REGEN_DISABLED" then stopLearnPosition(true);refresh()
+ elseif event=="MERCHANT_SHOW" then
+  merchantEpoch=merchantEpoch+1;local epoch=merchantEpoch
+  Ammo.begin()
+  if Ammo.scan() then refresh() end
+  -- The merchant frame or its item links may arrive just after the event.
+  if C_Timer and C_Timer.After then
+   for _,delay in ipairs({.15,.5,1.2}) do C_Timer.After(delay,function()
+    if epoch==merchantEpoch and Ammo.scan() then refresh() end
+   end) end
+  end
+ elseif event=="MERCHANT_UPDATE" then
+  if Ammo.scan() then refresh() end
+ elseif event=="MERCHANT_CLOSED" then
+  merchantEpoch=merchantEpoch+1;Ammo.finish()
  elseif event=="TRAINER_SHOW" then
   trainingEpoch=trainingEpoch+1
   local epoch=trainingEpoch
@@ -1124,7 +1151,7 @@ f:SetScript("OnEvent",function(self,event,unit)
   readTraining();refresh()
  elseif event=="TRAINER_UPDATE" or event=="UNIT_PET_TRAINING_POINTS"
   or event=="SPELLS_CHANGED" or event=="SPELL_TEXT_UPDATE" then readTraining();refresh()
- elseif event=="PLAYER_ENTERING_WORLD" then Training.clearCosts();ammoOverride=nil;refresh()
+ elseif event=="PLAYER_ENTERING_WORLD" then merchantEpoch=merchantEpoch+1;Ammo.finish();Training.clearCosts();ammoOverride=nil;refresh()
  elseif event=="PLAYER_EQUIPMENT_CHANGED" then ammoOverride=nil;refresh()
  elseif event=="UNIT_PET" and readable(unit,"string") and (unit=="player" or unit=="pet") then
   Training.clearCosts();trainingEpoch=trainingEpoch+1;refresh()
