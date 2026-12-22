@@ -9,6 +9,7 @@ local merchantEpoch=0
 local db, panel, anchor, setMinimapVisible, category, ctx
 local stopCornerResize, syncSizeLabels
 local preview, dragging, tab, hunter=false,false,"Für dich",false
+local skillsAll,skillsToggle=false,nil
 local WIDTH,HEIGHT=790,510
 local labels, buttonFonts={},{}
 local refresh, fitText
@@ -252,7 +253,7 @@ local function left(text,x,y,w,size,gold,bold,cap)
 end
 local function show(asPreview)
  if not asPreview and not hunter then return end
- if preview~=asPreview then tab="Für dich";ammoView=false;ammoOverride=nil end
+ if preview~=asPreview then tab="Für dich";skillsAll=false;ammoView=false;ammoOverride=nil end
  preview=asPreview
  if panel:IsShown() then refresh() else panel:Show() end
  if panel.Raise then panel:Raise() end
@@ -494,6 +495,13 @@ local function abilityName(p)
  return ("%s · Rang %d"):format(p.ability.de,p.rank)
 end
 local function status(p)
+ if p.futureTier then
+  if p.hunterKnown then
+   return p.cost~=nil and ("Jäger kennt Rang · %d Punkte nötig"):format(p.cost) or "Jäger kennt Rang · noch nicht trainierbar"
+  end
+  if p.future then return "Lerntier ab Jägerstufe "..p.future.lo end
+  return "Nächster Rang · noch nicht trainierbar"
+ end
  if p.petConfirmed then
   if p.hunterKnown then return "Tier und Jäger kennen Rang" end
   if not p.ability.trainer then
@@ -503,7 +511,9 @@ local function status(p)
  end
  if p.hunterKnown then
   if not ctx.pet then return "Jäger kennt Rang · Begleiter rufen" end
-  if p.cost~=nil and ctx.points~=nil and p.cost>ctx.points then
+  if M.ready(ctx,p) then
+   return ("Jetzt trainierbar · %d Punkte"):format(p.cost)..(p.targetRank and " · Rang "..p.targetRank.." später" or "")
+  elseif p.cost~=nil and ctx.points~=nil and p.cost>ctx.points then
    return ("Jäger kennt Rang · %d Punkte fehlen"):format(p.cost-ctx.points)
   elseif p.trainingState=="unavailable" then
    return "Jäger kennt Rang · Voraussetzungen prüfen"
@@ -527,7 +537,7 @@ local toggleLearned
 local function cardData(card,p)
  local isTrainer=card.kind=="trainer"
  card.heading:SetText(isTrainer and "BEIM TIERTRAINER" or "VON EINEM LERNTIER")
- card.name:SetText(p and abilityName(p) or "Kein Vorschlag vorhanden")
+ card.name:SetText(p and abilityName(p) or (ctx.pet and ctx.petBookReadable and "Keine offenen Ränge" or "Kein Vorschlag vorhanden"))
  local source=p and (p.trainer or p.source)
  local future=p and p.future
  card.source:SetText(source and describe(source,isTrainer)
@@ -540,22 +550,29 @@ local function cardData(card,p)
  end
  card.where:SetText(future and (future.name.." · "..zoneName(future.zone)) or route)
  card.status:SetText(p and status(p) or "")
+ if p and p.futureTier then card.heading:SetText("NÄCHSTER RANG · AB TIERSTUFE "..p.min) end
  local petOnly=p and p.petConfirmed and not p.hunterKnown and not p.ability.trainer
- card.action.toTraining=p and ((p.hunterKnown and not p.petConfirmed) or petOnly) or false
+ card.action.toTraining=p and not p.futureTier and ((p.hunterKnown and not p.petConfirmed) or petOnly) or false
  card.action:SetText(card.action.toTraining and (petOnly and "Lernstatus prüfen" or "Zum Tiertraining") or (isTrainer and "Trainer finden" or "Fundgebiet zeigen"))
  if petOnly then
   card.heading:SetText("BEGLEITER HAT DEN RANG")
   card.source:SetText("Dein Tier beherrscht diese Fähigkeit.")
   card.where:SetText(p.learned and "Jäger-Lernstand ist von dir notiert." or "Im Tiertraining den Jäger-Lernstand prüfen.")
  elseif card.action.toTraining then
-  card.heading:SetText("BEREITS ERLERNT")
+  card.heading:SetText("DEM TIER BEIBRINGEN")
   card.source:SetText("Dein Jäger kennt diesen Rang.")
   card.where:SetText(ctx.pet and "Im Tiertraining beim Begleiter prüfen." or "Rufe deinen Begleiter.")
  end
- card.action:SetEnabled(card.action.toTraining and not preview or (not card.action.toTraining and source~=nil))
- card.action.row=source
+ if p and p.futureTier and p.hunterKnown then
+  card.source:SetText("Dein Jäger kennt diesen Rang.")
+  card.where:SetText("Dein Begleiter braucht Tierstufe "..p.min..".")
+  card.action:SetText("Noch nicht trainierbar");source=nil;future=nil
+ end
+ card.action:SetShown(p~=nil)
+ card.action:SetEnabled(card.action.toTraining and not preview or (not card.action.toTraining and (source or future)~=nil))
+ card.action.row=source or future
  card.mark.skill=p
- card.mark:SetShown(p~=nil and not p.hunterKnown and (not p.petConfirmed or not p.ability.trainer))
+ card.mark:SetShown(p~=nil and not p.futureTier and not p.hunterKnown and (not p.petConfirmed or not p.ability.trainer))
  card.mark:SetEnabled(not preview)
  card.mark:SetText(p and p.learned and "Zurücksetzen" or petOnly and "Jäger gelernt markieren" or "Gelernt markieren")
 end
@@ -563,19 +580,19 @@ local function setCardVisible(card,value)
  for _,f in ipairs(card.parts) do f:SetShown(value) end
 end
 local function bestFor(plan,isTrainer)
- local first,missing,ready,check,blocked
+ local ready,check,missing,blocked,future,other
  for _,p in ipairs(plan) do
-  if (p.ability.trainer==true)==isTrainer then
-   first=first or p
-   if not p.petConfirmed and p.hunterKnown then
-    if p.cost~=nil and ctx.points~=nil and p.cost<=ctx.points and p.trainingState=="available" then ready=ready or p
-    elseif (p.cost~=nil and ctx.points~=nil and p.cost>ctx.points) or p.trainingState=="unavailable" then blocked=blocked or p
+  if (p.ability.trainer==true)==isTrainer and not p.petConfirmed then
+   if p.futureTier then future=future or p
+   elseif M.ready(ctx,p) then ready=ready or p
+   elseif p.hunterKnown then
+    if (p.cost~=nil and ctx.points~=nil and p.cost>ctx.points) or p.trainingState=="unavailable" then blocked=blocked or p
     else check=check or p end
-   end
-   if not p.petConfirmed and not p.learned and not p.hunterKnown and (p.source or p.trainer) then missing=missing or p end
+   elseif not p.learned and (p.source or p.trainer) then missing=missing or p
+   else other=other or p end
   end
  end
- return ready or check or blocked or missing or first
+ return ready or check or blocked or missing or other or future
 end
 toggleLearned=function(p)
  if preview or not p then return end
@@ -586,13 +603,13 @@ local function rowText(i,title,detail,p,directMap)
  local row=rows[i]
  row.title:SetText(title or "");row.detail:SetText(detail or "")
  row.bg:SetShown(title~=nil and title~="")
- local marked=p and not p.hunterKnown and (not p.petConfirmed or not p.ability.trainer)
+ local marked=p and not p.futureTier and not p.hunterKnown and (not p.petConfirmed or not p.ability.trainer)
  row.mark:SetShown(marked and true or false)
  row.mark:SetEnabled(not preview)
  row.mark.skill=p
  row.loc.skill=p
  row.loc.directMap=directMap
- row.loc:SetShown(directMap~=nil or (p~=nil and not p.hunterKnown and (p.trainer or p.source)~=nil))
+ row.loc:SetShown(directMap~=nil or (p~=nil and not p.hunterKnown and (p.trainer or p.source or p.future)~=nil))
  row.loc:SetEnabled(not preview)
  if marked then row.mark:SetText(p.learned and "Zurücksetzen" or p.petConfirmed and "Jäger gelernt markieren" or "Als gelernt markieren") end
 end
@@ -613,7 +630,8 @@ refresh=function()
  summary:SetText((preview and "VORSCHAU · " or "").."Jäger · "..(level and "Stufe "..level or "Stufe unbekannt").." · "..zoneName(ctx.zone))
  local starter,alt,cat
  if supported then starter,alt,cat=M.fit(ctx) end
- local plan=supported and M.plan(ctx) or {}
+ local plan=supported and M.learningPlan(ctx) or {}
+ local currentPlan=supported and tab=="Tierfähigkeiten" and skillsAll and M.plan(ctx) or {}
  if supported and ctx.pet then
   hero:SetText(ctx.pet..(ctx.petLevel and " · Stufe "..ctx.petLevel or ""))
   sub:SetText(ctx.family and "Familie: "..D.family[ctx.family][1].." · Ein Wechsel ist für neue Ränge nicht nötig."
@@ -634,6 +652,8 @@ refresh=function()
   tag:SetText("")
  end
  local main=tab=="Für dich"
+ skillsToggle:SetShown(tab=="Tierfähigkeiten" and supported)
+ skillsToggle:SetText(skillsAll and "Nur offene Ränge" or "Aktuelle Ränge anzeigen")
  local starterHelp=not ammoView and (phase=="prepare" or (supported and not ctx.pet and level==10))
  ammoButton:SetShown(main and (supported or phase=="prepare"))
  ammoButton:SetEnabled(not preview)
@@ -696,10 +716,15 @@ refresh=function()
   end
   foot:SetText(alt and ("Alternative · "..describe(alt,false).." · "..zoneName(alt.zone)) or "Fundorte sind bekannte Gebiete, keine Live-Positionen.")
  elseif tab=="Tierfähigkeiten" then
-  for i,p in ipairs(plan) do
+  local shown=skillsAll and currentPlan or plan
+  for i,p in ipairs(shown) do
    rowText(i,abilityName(p),("Ab Tierstufe %d · %s · %s"):format(p.min,p.ability.trainer and "Trainer" or "Lerntier",status(p)),p)
   end
-  foot:SetText("Tiertraining öffnen, um bekannte Ränge abzugleichen. Markierungen sind eigene Notizen.")
+  if #shown==0 and supported and ctx.pet then
+   rowText(1,"Keine offenen Standardränge","Dein Begleiter hat alle hier empfohlenen Ränge gelernt.")
+  end
+  foot:SetText(skillsAll and "Aktuelle Ränge · Markierungen sind eigene Notizen."
+   or "Offene und nächste Ränge · Kosten nach Öffnen des Tiertrainings prüfen.")
  else
   if focus then
    local r=focus.row
@@ -802,7 +827,7 @@ local function build()
   r.loc=button(panel,"Karte",493,y+5,78,function(b)
    local p=b.skill
    if b.directMap then zoneMap(b.directMap)
-   elseif p then focusSource(p.trainer or p.source,p.trainer~=nil) end
+   elseif p then focusSource(p.trainer or p.source or p.future,p.trainer~=nil) end
   end)
   rows[i]=r
  end
@@ -820,6 +845,10 @@ local function build()
  footerBox=T.box(panel,22,443,746,53,6,C.card,C.cardBorder,1)
  foot=left("",35,451,716,11,false,false,17)
  nextUpgrade=left("",35,475,716,11,true,true,17);nextUpgrade:Hide()
+ skillsToggle=button(panel,"Aktuelle Ränge anzeigen",547,474,221,function()
+  skillsAll=not skillsAll;refresh()
+ end,true)
+ skillsToggle:Hide()
  trainingLabel=button(panel,"Tiertraining öffnen",22,474,250,function() end)
  trainingLabel:SetEnabled(false);trainingLabel:Hide()
  if hunter and RegisterStateDriver and UnregisterStateDriver then
@@ -835,7 +864,7 @@ local function build()
   apply(left,top)
  end,function() if syncSizeLabels then syncSizeLabels() end end)
  panel:SetScript("OnShow",function() apply();refresh() end)
- panel:SetScript("OnHide",function() syncTraining();stopCornerResize();stopMove();preview=false;tab="Für dich";focus=nil;ammoView=false;ammoOverride=nil;syncMarkerButton() end)
+ panel:SetScript("OnHide",function() syncTraining();stopCornerResize();stopMove();preview=false;tab="Für dich";skillsAll=false;focus=nil;ammoView=false;ammoOverride=nil;syncMarkerButton() end)
  panel:Hide();apply()
 end
 -- Independent of the guide, including while fighting with a newly tamed pet.
@@ -1045,7 +1074,7 @@ local function ensurePointsFrame()
  local f=CreateFrame("Frame","BegleiterGuidePointsHUD",UIParent)
  pointsFrame=f
  pointsAnchor=CreateFrame("Frame",nil,UIParent);pointsAnchor:SetSize(1,1)
- f:SetSize(POINTS_W,POINTS_H);f:SetFrameStrata("HIGH")
+ f:SetSize(POINTS_W,POINTS_H);f:SetFrameStrata("BACKGROUND")
  f:SetClampedToScreen(true);f:EnableMouse(false);f:SetMovable(false)
  T.box(f,0,0,POINTS_W,POINTS_H,7,C.panel,C.greenBorder,1)
  T.box(f,7,5,26,26,5,C.green,C.greenBorder,1)
@@ -1084,7 +1113,7 @@ end
 local function stopPointsPosition()
  if not pointsEditing then return end
  stopPointsDrag();pointsEditing=false
- pointsFrame:EnableMouse(false);pointsFrame:SetMovable(false);pointsFrame:SetFrameStrata("HIGH")
+ pointsFrame:EnableMouse(false);pointsFrame:SetMovable(false);pointsFrame:SetFrameStrata("BACKGROUND")
  if pointsPositionButton then pointsPositionButton:SetText("Position verschieben") end
  refreshPoints()
 end

@@ -354,3 +354,42 @@ assert(math.abs(x+440*scale/2-1920)<1e-8 and math.abs(y-96*scale/2)<1e-8)
 x,y,scale=M.alertPosition(320,180,0,1,180)
 assert(scale<1 and x>=440*scale/2 and y+96*scale/2<=180+1e-8)
 print("Lernmeldung: begrenzte Werte und Bildschirmposition: OK")
+
+-- Actual pet-known ranks disappear, not merely hunter-known ranks or manual
+-- notes. Future upgrades remain visible and affordable lower ranks require
+-- explicit, current, exact trainer availability, cost, and points.
+do
+ local c={faction="Alliance",level=36,petLevel=33,pet="Carnage",zone=84,family="raptor",petBookReadable=true,
+  petRanks={claw=5,bite=5,growl=4,armor=5,stamina=5},hunterRanks={},points=4}
+ local function byID(id)
+  for _,p in ipairs(M.learningPlan(c)) do if p.id==id then return p end end
+ end
+ local open=M.learningPlan(c);assert(#open==5)
+ assert(open[1].min==36 and open[2].min==36)
+ for _,p in ipairs(open) do assert(p.futureTier and not p.petConfirmed and p.rank>p.petRank) end
+ assert(byID("claw").rank==6 and byID("claw").min==40)
+ assert(byID("bite").rank==6 and byID("bite").min==40)
+ assert(byID("growl").rank==5 and byID("growl").min==40)
+ assert(byID("armor").rank==6 and byID("armor").min==36)
+ assert(byID("stamina").rank==6 and byID("stamina").min==36)
+ -- The original current ranks stay available for reviewing personal notes.
+ assert(get(c,"claw").rank==5 and get(c,"claw").petConfirmed)
+ c.petRanks.claw=3;c.hunterRanks.claw={[4]=true,[5]=true}
+ c.trainingCosts={claw={[4]=4,[5]=13}};c.trainingStates={claw={[4]="available",[5]="unavailable"}}
+ local lower=byID("claw")
+ assert(lower.rank==4 and lower.targetRank==5 and M.ready(c,lower) and not lower.petConfirmed)
+ c.points=3;assert(byID("claw").rank==5 and not M.ready(c,byID("claw")))
+ c.points=4;c.trainingStates.claw[4]="unavailable";assert(byID("claw").rank==5)
+ c.trainingStates.claw[4]="available";c.trainingCosts.claw[4]=nil;assert(byID("claw").rank==5)
+ c.trainingCosts.claw[4]=4;c.points=nil;assert(byID("claw").rank==5)
+ c.points=20;c.trainingStates.claw[5]="available";assert(byID("claw").rank==5 and M.ready(c,byID("claw")))
+ c.petRanks.claw=5;c.hunterRanks.claw[6]=true
+ assert(byID("claw").rank==6 and byID("claw").futureTier and not M.ready(c,byID("claw")))
+ c.petLevel=40;c.level=40;assert(byID("claw").rank==6 and not byID("claw").futureTier and byID("claw").hunterKnown)
+ c.petLevel=60;c.level=60;c.petRanks={claw=8,bite=8,growl=7,armor=10,stamina=10}
+ assert(#M.learningPlan(c)==0 and #M.plan(c)==5)
+ c.petRanks={};c.petBookReadable=false;assert(#M.learningPlan(c)==5)
+ -- Manual hunter notes alone cannot hide a rank needed by the active pet.
+ c.manual={claw=8};assert(byID("claw").rank==8 and not byID("claw").petConfirmed)
+end
+print("Lernplan: gelernte Tierränge, Zukunft, bekannte Jäger-Ränge, bezahlbare Alternativen und Maximalstufe: OK")

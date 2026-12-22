@@ -57,6 +57,7 @@ for _,name in ipairs({"SetFrameLevel","SetNormalFontObject","SetHighlightFontObj
  "SetBackdrop","SetBackdropColor","SetBackdropBorderColor","RegisterForDrag","Raise"}) do widget[name]=function() end end
 
 function widget:EnableMouse(v) self.mouseEnabled=v end
+function widget:SetFrameStrata(v) self.strata=v end
 function widget:SetColorTexture(...) self.color={...} end
 function widget:SetTextColor(...) self.color={...} end
 UIParent=new("Frame");UIParent:SetSize(1920,1080)
@@ -119,6 +120,8 @@ click(mini)
 local panel=find("Frame",nil,UIParent);assert(panel and panel.template=="BackdropTemplate")
 assert(find("FontString","Knut · Stufe 10",panel))
 click(find("Button","Tierfähigkeiten",panel))
+assert(not find("FontString","Kralle · Rang 2",panel) and find("FontString","Kralle · Rang 3",panel))
+click(find("Button","Aktuelle Ränge anzeigen",panel))
 assert(find("FontString","Ab Tierstufe 8 · Lerntier · Tier hat Rang · Jäger-Lernstand offen",panel))
 local ownPetNote=find("Button","Jäger gelernt markieren",panel);assert(ownPetNote)
 click(ownPetNote);assert(BegleiterGuideDB.manual.claw==2)
@@ -208,7 +211,10 @@ click(find("Button","BG",UIParent));panel=find("Frame",nil,UIParent)
 assert(find("FontString","Kralle · Rang 3",panel))
 assert(find("FontString","Küstenkriecher · Stufe 17–18",panel))
 click(find("Button","Tierfähigkeiten",panel))
+assert(not find("FontString","Knurren · Rang 3",panel) and find("FontString","Knurren · Rang 4",panel))
+click(find("Button","Aktuelle Ränge anzeigen",panel))
 assert(find("FontString","Ab Tierstufe 20 · Trainer · Im Tierzauberbuch bestätigt",panel))
+click(find("Button","Nur offene Ränge",panel))
 click(find("Button","Für dich",panel))
 opened,mapID=nil,nil
 local delayedMap
@@ -373,6 +379,7 @@ click(find("Button","Gelernt markieren",panel))
 assert(BegleiterGuideDB.manual.claw==3,"Kralle muss auf der Übersicht manuell markierbar sein")
 click(find("Button","Tierfähigkeiten",panel))
 assert(find("FontString","Ab Tierstufe 16 · Lerntier · Von dir als gelernt markiert",panel))
+click(find("Button","Aktuelle Ränge anzeigen",panel))
 
 -- Once the pet actually knows the rank, the pet spell ID wins over empty rank text.
 C_SpellBook.GetSpellBookItemInfo=function() return {name="Kralle",subName="",spellID=16829} end
@@ -708,7 +715,7 @@ do
  assert(find("FontString","Dein Jäger kennt diesen Rang.",guide))
  local open=find("Button","Zum Tiertraining",guide);click(open)
  assert(find("FontString","Ab Tierstufe 16 · Lerntier · Jäger kennt Rang · 7 Punkte fehlen",guide))
- assert(find("FontString","Ab Tierstufe 18 · Trainer · Jäger kennt Rang · 3 Punkte nötig",guide))
+ assert(find("FontString","Ab Tierstufe 18 · Trainer · Jetzt trainierbar · 3 Punkte",guide))
  -- Temporary loss of all trainer rows must discard the prior quoted price.
  local savedRows=entries;entries={}
  events.s.OnEvent(events,"TRAINER_UPDATE")
@@ -729,7 +736,7 @@ do
  assert(find("FontString","Ausbildungspunkte nicht lesbar",guide))
  total=40;used=20;entries={{"Kralle","available",nil,16,"Rang 3",12}}
  visible=true;events.s.OnEvent(events,"TRAINER_SHOW")
- assert(find("FontString","Ab Tierstufe 16 · Lerntier · Jäger kennt Rang · 12 Punkte nötig",guide))
+ assert(find("FontString","Ab Tierstufe 16 · Lerntier · Jetzt trainierbar · 12 Punkte",guide))
  -- A readable cost does not make an unavailable service trainable.
  entries={{"Kralle","unavailable",nil,16,"Rang 3",12}}
  events.s.OnEvent(events,"TRAINER_UPDATE")
@@ -745,6 +752,8 @@ do
  -- Learned status changes without reopening the guide; active spellbook wins.
  C_SpellBook.GetSpellBookItemInfo=function()return {name="Kralle",subName="Rang 3",spellID=16829} end
  events.s.OnEvent(events,"SPELLS_CHANGED")
+ assert(not find("FontString","Kralle · Rang 3",guide) and find("FontString","Kralle · Rang 4",guide))
+ click(find("Button","Aktuelle Ränge anzeigen",guide))
  assert(find("FontString","Ab Tierstufe 16 · Lerntier · Tier und Jäger kennen Rang",guide))
  local saved=BegleiterGuideDB;events=load(saved)
  assert(BegleiterGuideDB.hunterRanks.claw[3] and BegleiterGuideDB.hunterRanks.bite[3])
@@ -985,7 +994,7 @@ do
  click(find("Button","Punkteanzeige einstellen",opts));assert(openedCategory==3)
  local check=checkbox();assert(check and not check.checked)
  check:SetChecked(true);click(check)
- local h=hud();assert(h and h.shown and h.parent==UIParent and not h.mouseEnabled and not h.s.OnUpdate)
+ local h=hud();assert(h and h.shown and h.parent==UIParent and not h.mouseEnabled and not h.s.OnUpdate and h.strata=="BACKGROUND")
  assert(find("FontString","55 freie Ausbildungspunkte",h))
  used=59;event("UNIT_PET_TRAINING_POINTS")
  assert(find("FontString","1 freier Ausbildungspunkt",h))
@@ -1023,7 +1032,7 @@ do
  click(find("Button","Position verschieben",pointsOpts));assert(not h.movable)
  InCombatLockdown=function()return false end
  click(find("Button","Position verschieben",pointsOpts))
- assert(h.shown and h.mouseEnabled and h.movable and find("FontString","Vorschau · 55 freie Punkte",h))
+ assert(h.shown and h.mouseEnabled and h.movable and h.strata=="TOOLTIP" and find("FontString","Vorschau · 55 freie Punkte",h))
  h.s.OnDragStart(h);assert(h.moving)
  h.x,h.y=1530,180
  h.s.OnDragStop(h);assert(not h.moving)
@@ -1031,7 +1040,7 @@ do
  assert(math.abs(db.pointsX-1530/1920)<1e-8 and math.abs(db.pointsY-180/1080)<1e-8)
  click(find("Button","+",pointsOpts));assert(db.pointsSize==105 and h.scale==1.05 and db.window==100 and db.text==100)
  click(find("Button","Position speichern",pointsOpts))
- assert(h.shown and not h.mouseEnabled and not h.movable and find("FontString","1 freier Ausbildungspunkt",h))
+ assert(h.shown and not h.mouseEnabled and not h.movable and h.strata=="BACKGROUND" and find("FontString","1 freier Ausbildungspunkt",h))
  local x,y=db.pointsX,db.pointsY
  events=load(db);h=hud()
  assert(h.shown and h.scale==1.05 and math.abs(db.pointsX-x)<1e-8 and math.abs(db.pointsY-y)<1e-8)
@@ -1095,3 +1104,67 @@ do
  assert(find("FontString","Tierfamilie nicht erkannt. Es erscheinen nur allgemeine Fähigkeiten.",guide))
 end
 print("Familien-UI: Carnage, Raptor, Familienwechsel, bekannte Aliase und sichere unbekannte Familien: OK")
+
+-- Samir's second report: both hunter and pet know Claw/Bite 5. All five
+-- current skills are confirmed, but each future rank should remain visible.
+do
+ class,pet,level="HUNTER",true,36
+ local petLevel=33
+ function UnitLevel(unit)return unit=="pet" and petLevel or level end
+ function UnitCreatureFamily()return "Raptor" end
+ function UnitName()return "Carnage" end
+ local book={{name="Kralle",subName="Rang 5"},{name="Beißen",subName="Rang 5"},{name="Knurren",subName="Rang 4"},{name="Natürliche Rüstung",subName="Rang 5"},{name="Große Ausdauer",subName="Rang 5"}}
+ C_SpellBook.HasPetSpells=function()return #book end
+ C_SpellBook.GetSpellBookItemInfo=function(i)return book[i] end
+ C_PetInfo={GetPetTrainingPoints=function()return 30,26 end}
+ InCombatLockdown=function()return false end
+ local events=load({hunterRanks={claw={[5]=true,[6]=true},bite={[5]=true}}})
+ click(find("Button","BG",UIParent));local guide=find("Frame",nil,UIParent)
+ assert(not find("FontString","Kralle · Rang 5",guide) and not find("FontString","Beißen · Rang 5",guide))
+ assert(find("FontString","Kralle · Rang 6",guide))
+ assert(find("FontString","NÄCHSTER RANG · AB TIERSTUFE 40",guide))
+ click(find("Button","Tierfähigkeiten",guide))
+ for _,title in ipairs({"Kralle · Rang 6","Beißen · Rang 6","Knurren · Rang 5","Natürliche Rüstung · Rang 6","Große Ausdauer · Rang 6"}) do
+  assert(find("FontString",title,guide),title)
+ end
+ assert(not find("FontString","Kralle · Rang 5",guide) and not find("Button","Jäger gelernt markieren",guide))
+ assert(find("FontString","Ab Tierstufe 40 · Lerntier · Jäger kennt Rang · noch nicht trainierbar",guide))
+ click(find("Button","Aktuelle Ränge anzeigen",guide))
+ assert(find("FontString","Kralle · Rang 5",guide) and find("FontString","Beißen · Rang 5",guide))
+ assert(find("FontString","Ab Tierstufe 32 · Lerntier · Tier und Jäger kennen Rang",guide))
+ click(find("Button","Nur offene Ränge",guide))
+ -- The future rank becomes currently eligible at the correct pet level,
+ -- even if the hunter already learned it with a different pet.
+ petLevel=40;level=40;events.s.OnEvent(events,"UNIT_LEVEL","pet")
+ assert(find("FontString","Kralle · Rang 6",guide))
+ assert(find("FontString","Ab Tierstufe 40 · Lerntier · Jäger kennt Rang · Tiertraining prüfen",guide))
+ -- A lower rank is actually affordable: the training window confirms both
+ -- rank and cost. When more points are available, prefer the highest tier.
+ book[1].subName="Rang 3";events.s.OnEvent(events,"SPELLS_CHANGED")
+ Enum.TrainerType={Pet=2};C_Trainer={GetTrainerType=function()return 2 end}
+ ClassTrainerFrame={IsShown=function()return true end}
+ local state="unavailable"
+ function GetNumTrainerServices()return 2 end
+ function GetTrainerServiceInfo(i)
+  if i==1 then return "Kralle","available",nil,24,"Rang 4" end
+  return "Kralle",state,nil,40,"Rang 6"
+ end
+ function GetTrainerServiceCost(i)return i==1 and 4 or 17 end
+ events.s.OnEvent(events,"TRAINER_SHOW")
+ assert(find("FontString","Kralle · Rang 4",guide))
+ assert(find("FontString","Ab Tierstufe 24 · Lerntier · Jetzt trainierbar · 4 Punkte · Rang 6 später",guide))
+ C_PetInfo.GetPetTrainingPoints=function()return 50,26 end;state="available"
+ events.s.OnEvent(events,"UNIT_PET_TRAINING_POINTS")
+ assert(find("FontString","Kralle · Rang 6",guide))
+ assert(find("FontString","Ab Tierstufe 40 · Lerntier · Jetzt trainierbar · 17 Punkte",guide))
+ -- At cap, once all curated ranks are confirmed, a clean empty state replaces
+ -- old recommendations rather than showing disabled or misleading cards.
+ petLevel,level=60,60
+ for i,r in ipairs({8,8,7,10,10}) do book[i].subName="Rang "..r end
+ events.s.OnEvent(events,"UNIT_LEVEL","pet")
+ assert(find("FontString","Keine offenen Standardränge",guide))
+ click(find("Button","Für dich",guide))
+ assert(find("FontString","Keine offenen Ränge",guide))
+ assert(not find("Button","Fundgebiet zeigen",guide))
+end
+print("Gefilterte Lernansicht: Carnage, nächste Ränge, manuelle Historie, Stufenwechsel und vollständiges Tier: OK")

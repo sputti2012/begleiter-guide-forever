@@ -123,15 +123,32 @@ function M.fit(ctx)
  local alt=ctx.family=="cat" and robust or cat
  return robust and robust.b, alt and alt.b, cat and cat.b
 end
+-- Build exact rank records from the same verified learning sources.
+local function rankPlan(ctx,key,rank)
+ local a=D.abilities[key]
+ local level=ctx.petLevel or ctx.level
+ local manual,known=ctx.manual or {},ctx.petRanks or {}
+ local hunterRanks=ctx.hunterRanks or {}
+ local costs,states=ctx.trainingCosts or {},ctx.trainingStates or {}
+ local source=M.tames(ctx,function(beast) return beast.teaches[key]==rank end)[1]
+ local future
+ if not source and not a.trainer then
+  for _,beast in ipairs(D.beasts) do
+   if beast.teaches[key]==rank and beast.lo>ctx.level
+    and (not future or beast.lo<future.lo or (beast.lo==future.lo and future.flag and not beast.flag)) then future=beast end
+  end
+ end
+ return {id=key,rank=rank,min=a.levels[rank],ability=a,source=source and source.b,future=future,
+  trainer=a.trainer and M.trainer(ctx.zone) or nil,learned=(manual[key] or 0)>=rank,
+  petConfirmed=(known[key] or 0)>=rank,petRank=known[key],
+  hunterKnown=hunterRanks[key] and hunterRanks[key][rank]==true or false,
+  cost=costs[key] and costs[key][rank],trainingState=states[key] and states[key][rank],
+  futureTier=a.levels[rank]>level}
+end
 function M.plan(ctx)
  local out={}
  if M.phase(ctx)~="train" then return out end
  local level=ctx.petLevel or ctx.level
- local manual=ctx.manual or {}
- local known=ctx.petRanks or {}
- local hunterRanks=ctx.hunterRanks or {}
- local costs=ctx.trainingCosts or {}
- local states=ctx.trainingStates or {}
  for _,key in ipairs({"claw","bite","growl","armor","stamina"}) do
   local a=D.abilities[key]
   -- Without a readable/known family offer only the generally trainable skills.
@@ -140,24 +157,55 @@ function M.plan(ctx)
    for rank,min in pairs(a.levels) do
     if min<=level and (not best or rank>best) then best=rank end
    end
-   if best then
-    local source=M.tames(ctx,function(b) return b.teaches[key]==best end)[1]
-    local future
-    if not source and not a.trainer then
-     for _,b in ipairs(D.beasts) do
-      if b.teaches[key]==best and b.lo>ctx.level
-       and (not future or b.lo<future.lo or (b.lo==future.lo and future.flag and not b.flag)) then future=b end
-     end
-    end
-    local learned=(manual[key] or 0)>=best
-    local petConfirmed=(known[key] or 0)>=best
-    out[#out+1]={id=key,rank=best,min=a.levels[best],ability=a,source=source and source.b,future=future,
-      trainer=a.trainer and M.trainer(ctx.zone) or nil, learned=learned,petConfirmed=petConfirmed,petRank=known[key],
-      hunterKnown=hunterRanks[key] and hunterRanks[key][best]==true or false,cost=costs[key] and costs[key][best],
-      trainingState=states[key] and states[key][best]}
-   end
+   if best then out[#out+1]=rankPlan(ctx,key,best) end
   end
  end
+ return out
+end
+function M.ready(ctx,p)
+ return ctx.pet~=nil and ctx.petBookReadable==true and not p.petConfirmed and not p.futureTier and p.hunterKnown
+  and p.trainingState=="available" and p.cost~=nil and ctx.points~=nil and p.cost<=ctx.points
+end
+-- One row per curated skill: prefer an actionable lower rank only when the
+-- actual training window confirms its cost and availability. Replace a rank
+-- already on the pet with the next future tier, never with an already learned
+-- current rank. The separate current-ranks view stays available for notes.
+function M.learningPlan(ctx)
+ local current=M.plan(ctx)
+ if not ctx.pet or not ctx.petLevel then return current end
+ local out={}
+ for i,p in ipairs(current) do
+  local key,a=p.id,p.ability
+  local known=p.petRank or 0
+  local selected
+  if p.petConfirmed then
+   local nextRank
+   for rank,min in pairs(a.levels) do
+    if rank>known and min>ctx.petLevel and (not nextRank or rank<nextRank) then nextRank=rank end
+   end
+   if nextRank then selected=rankPlan(ctx,key,nextRank) end
+  else
+   selected=p
+   if not M.ready(ctx,p) then
+    for rank=p.rank-1,known+1,-1 do
+     local candidate=rankPlan(ctx,key,rank)
+     if M.ready(ctx,candidate) then candidate.targetRank=p.rank;selected=candidate;break end
+    end
+   end
+  end
+  if selected then selected.order=i;out[#out+1]=selected end
+ end
+ table.sort(out,function(x,y)
+  local function priority(p)
+   if M.ready(ctx,p) then return 1 end
+   if p.futureTier then return 3 end
+   return 2
+  end
+  local a,b=priority(x),priority(y)
+  if a~=b then return a<b end
+  if a==3 and x.min~=y.min then return x.min<y.min end
+  return x.order<y.order
+ end)
  return out
 end
 -- Next eligible tier, ordered by usefulness for the active pet. Keep the
