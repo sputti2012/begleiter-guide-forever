@@ -81,11 +81,15 @@ Enum={SpellBookSpellBank={Pet=1}}
 C_SpellBook={HasPetSpells=function() return 1 end,GetSpellBookItemInfo=function(i,b)
  assert(i==1 and b==1);return {name="Kralle",subName="Rang 2"}
 end}
-local opts,openedCategory,learnOpts
+local opts,openedCategory,learnOpts,pointsOpts
 SlashCmdList={}
 Settings={RegisterCanvasLayoutCategory=function(box) opts=box;return {GetID=function()return 1 end} end,
- RegisterCanvasLayoutSubcategory=function(category,box,name)assert(category:GetID()==1 and name=="Lernmeldung");learnOpts=box;return {GetID=function()return 2 end} end,
- RegisterAddOnCategory=function() end,OpenToCategory=function(id)assert(id==1 or id==2);openedCategory=id end}
+ RegisterCanvasLayoutSubcategory=function(category,box,name)
+  assert(category:GetID()==1)
+  if name=="Lernmeldung" then learnOpts=box;return {GetID=function()return 2 end} end
+  assert(name=="Punkteanzeige");pointsOpts=box;return {GetID=function()return 3 end}
+ end,
+ RegisterAddOnCategory=function() end,OpenToCategory=function(id)assert(id==1 or id==2 or id==3);openedCategory=id end}
 
 local function load(db)
  frames={};BegleiterGuideDB=db
@@ -960,3 +964,99 @@ do
  assert(not toast() and sounds==6 and not find("Button","Lernmeldung einstellen",opts))
 end
 print("Lernmeldung: Kampf, Ton, Einstellungen, gespeicherte Position, Vorschau, Warteschlange, Deaktivierung und Duplikate: OK")
+
+-- The optional points HUD reads only the real active pet and is independent
+-- from the guide, even in combat or while a fictional guide preview is open.
+do
+ class,pet,level="HUNTER",true,22
+ local total,used=60,5
+ C_PetInfo={GetPetTrainingPoints=function()return total,used end}
+ InCombatLockdown=function()return false end
+ local events=load({})
+ local function event(name,arg)events.s.OnEvent(events,name,arg)end
+ local function hud()
+  for _,w in ipairs(frames) do if w.name=="BegleiterGuidePointsHUD" then return w end end
+ end
+ local function checkbox()
+  for _,w in ipairs(frames) do if w.kind=="CheckButton" and w.parent==pointsOpts then return w end end
+ end
+ assert(not BegleiterGuideDB.pointsHUD and not hud())
+ event("UNIT_PET_TRAINING_POINTS");assert(not hud())
+ click(find("Button","Punkteanzeige einstellen",opts));assert(openedCategory==3)
+ local check=checkbox();assert(check and not check.checked)
+ check:SetChecked(true);click(check)
+ local h=hud();assert(h and h.shown and h.parent==UIParent and not h.mouseEnabled and not h.s.OnUpdate)
+ assert(find("FontString","55 freie Ausbildungspunkte",h))
+ used=59;event("UNIT_PET_TRAINING_POINTS")
+ assert(find("FontString","1 freier Ausbildungspunkt",h))
+ used=60;event("UNIT_PET_TRAINING_POINTS");assert(not h.shown)
+ used=61;event("UNIT_PET_TRAINING_POINTS");assert(not h.shown)
+ total=nil;event("UNIT_PET_TRAINING_POINTS");assert(not h.shown)
+ total=65.5;event("UNIT_PET_TRAINING_POINTS");assert(not h.shown)
+ total=65;used=5;event("UNIT_PET_TRAINING_POINTS");assert(h.shown)
+ local secretCheck=issecretvalue
+ issecretvalue=function(v)return v==65 end
+ event("UNIT_PET_TRAINING_POINTS");assert(not h.shown)
+ issecretvalue=secretCheck
+ event("UNIT_PET_TRAINING_POINTS");assert(h.shown)
+ local api=C_PetInfo.GetPetTrainingPoints
+ C_PetInfo.GetPetTrainingPoints=function()error("not available")end
+ event("UNIT_PET_TRAINING_POINTS");assert(not h.shown)
+ C_PetInfo.GetPetTrainingPoints=api
+ event("PLAYER_REGEN_ENABLED");assert(find("FontString","60 freie Ausbildungspunkte",h))
+ pet=false;event("UNIT_PET","player");assert(not h.shown)
+ local retries={}
+ C_Timer={After=function(_,fn)retries[#retries+1]=fn end}
+ pet=true;total=nil;used=4;event("UNIT_PET","player");assert(not h.shown and #retries==2)
+ total=10;retries[1]();assert(find("FontString","6 freie Ausbildungspunkte",h))
+ pet=false;event("UNIT_PET","player");assert(not h.shown)
+ retries[2]();assert(not h.shown)
+ pet=true;event("UNIT_PET","player");assert(find("FontString","6 freie Ausbildungspunkte",h))
+ C_Timer=nil
+ total=20;event("UNIT_LEVEL","pet");assert(find("FontString","16 freie Ausbildungspunkte",h))
+ click(find("Button","Vorschau testen",opts))
+ assert(find("FontString","16 freie Ausbildungspunkte",h))
+ click(find("Button","BG",UIParent));assert(h.shown and not h.mouseEnabled)
+ InCombatLockdown=function()return true end
+ used=19;event("UNIT_PET_TRAINING_POINTS")
+ assert(find("FontString","1 freier Ausbildungspunkt",h))
+ click(find("Button","Position verschieben",pointsOpts));assert(not h.movable)
+ InCombatLockdown=function()return false end
+ click(find("Button","Position verschieben",pointsOpts))
+ assert(h.shown and h.mouseEnabled and h.movable and find("FontString","Vorschau · 55 freie Punkte",h))
+ h.s.OnDragStart(h);assert(h.moving)
+ h.x,h.y=1530,180
+ h.s.OnDragStop(h);assert(not h.moving)
+ local db=BegleiterGuideDB
+ assert(math.abs(db.pointsX-1530/1920)<1e-8 and math.abs(db.pointsY-180/1080)<1e-8)
+ click(find("Button","+",pointsOpts));assert(db.pointsSize==105 and h.scale==1.05 and db.window==100 and db.text==100)
+ click(find("Button","Position speichern",pointsOpts))
+ assert(h.shown and not h.mouseEnabled and not h.movable and find("FontString","1 freier Ausbildungspunkt",h))
+ local x,y=db.pointsX,db.pointsY
+ events=load(db);h=hud()
+ assert(h.shown and h.scale==1.05 and math.abs(db.pointsX-x)<1e-8 and math.abs(db.pointsY-y)<1e-8)
+ local anchor=h.point[2]
+ assert(math.abs(anchor.point[4]-1530)<1e-8 and math.abs(anchor.point[5]-180)<1e-8)
+ UIParent:SetSize(150,90);event("DISPLAY_SIZE_CHANGED")
+ assert(h.scale<1 and anchor.point[4]+234*h.scale/2<=150+1e-6 and anchor.point[5]-36*h.scale/2>=-1e-6)
+ UIParent:SetSize(1920,1080);event("UI_SCALE_CHANGED")
+ assert(h.scale==1.05)
+ click(find("Button","Position verschieben",pointsOpts))
+ InCombatLockdown=function()return true end
+ event("PLAYER_REGEN_DISABLED")
+ assert(h.shown and not h.mouseEnabled and not h.movable)
+ InCombatLockdown=function()return false end
+ check=checkbox();check:SetChecked(false);click(check);assert(not h.shown)
+ pet=false
+ click(find("Button","Position verschieben",pointsOpts))
+ assert(h.shown and find("FontString","Vorschau · 55 freie Punkte",h))
+ pointsOpts:Hide();assert(not h.shown and not h.mouseEnabled and not h.movable and not db.pointsHUD)
+ pointsOpts:Show();click(find("Button","Position zurücksetzen",pointsOpts))
+ assert(db.pointsX==.72 and db.pointsY==.30)
+ class="WARRIOR";pet=true
+ events=load({pointsHUD=true});event("UNIT_PET_TRAINING_POINTS")
+ assert(not hud() and not find("Button","Punkteanzeige einstellen",opts))
+ class="HUNTER";events=load({pointsHUD=true,pointsX=0/0,pointsY=math.huge,pointsSize="bad"})
+ assert(BegleiterGuideDB.pointsX==.72 and BegleiterGuideDB.pointsY==.30 and BegleiterGuideDB.pointsSize==100)
+end
+print("Punkte-HUD: Opt-in, echte Werte, Null, API-Ausfall, Tierwechsel, Vorschau, Skalierung, Position, Kampf und gespeicherte Einstellungen: OK")

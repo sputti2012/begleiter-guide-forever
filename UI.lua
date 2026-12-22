@@ -1010,6 +1010,124 @@ local function learnOptions()
  box:SetScript("OnHide",function() stopLearnPosition(true) end)
  return box
 end
+-- Small independent HUD: no polling, no secure actions, no guide preview data.
+local pointsFrame,pointsAnchor,pointsText,pointsPositionButton
+local pointsEditing,pointsDragging=false,false
+local pointsEpoch=0
+local POINTS_W,POINTS_H=234,36
+local function placePoints()
+ if not pointsFrame or pointsDragging then return end
+ local w,h=UIParent:GetWidth(),UIParent:GetHeight()
+ if w<=0 or h<=0 then return end
+ local scale=math.min(db.pointsSize/100,math.max(1,w-12)/POINTS_W,math.max(1,h-12)/POINTS_H)
+ local x,y=M.placement(w,h,POINTS_W*scale,POINTS_H*scale,db.pointsX,db.pointsY)
+ pointsFrame:SetScale(scale)
+ pointsAnchor:ClearAllPoints();pointsAnchor:SetPoint("CENTER",UIParent,"BOTTOMLEFT",x,y)
+ pointsFrame:ClearAllPoints();pointsFrame:SetPoint("CENTER",pointsAnchor,"CENTER")
+end
+local function stopPointsDrag()
+ if not pointsDragging then return end
+ pointsFrame:StopMovingOrSizing();pointsDragging=false
+ local x,y=pointsFrame:GetCenter()
+ local w,h=UIParent:GetWidth(),UIParent:GetHeight()
+ if x and y and w>0 and h>0 then
+  local s=pointsFrame:GetEffectiveScale()/UIParent:GetEffectiveScale()
+  db.pointsX=M.fraction((x*s-(UIParent:GetLeft() or 0))/w)
+  db.pointsY=M.fraction((y*s-(UIParent:GetBottom() or 0))/h)
+ end
+ placePoints()
+end
+local function ensurePointsFrame()
+ if pointsFrame then return end
+ local f=CreateFrame("Frame","BegleiterGuidePointsHUD",UIParent)
+ pointsFrame=f
+ pointsAnchor=CreateFrame("Frame",nil,UIParent);pointsAnchor:SetSize(1,1)
+ f:SetSize(POINTS_W,POINTS_H);f:SetFrameStrata("HIGH")
+ f:SetClampedToScreen(true);f:EnableMouse(false);f:SetMovable(false)
+ T.box(f,0,0,POINTS_W,POINTS_H,7,C.panel,C.greenBorder,1)
+ T.box(f,7,5,26,26,5,C.green,C.greenBorder,1)
+ T.paw(f,11,9,18,C.greenText)
+ pointsText=label(f,"",41,10,185)
+ setGuideFont(pointsText,T.bold,12);pointsText:SetTextColor(unpack(C.greenText))
+ f:RegisterForDrag("LeftButton")
+ f:SetScript("OnDragStart",function(self)
+  if pointsEditing and not pointsDragging and not InCombatLockdown() then
+   pointsDragging=true;self:StartMoving()
+  end
+ end)
+ f:SetScript("OnDragStop",stopPointsDrag)
+ f:Hide();placePoints()
+end
+local function refreshPoints()
+ if not hunter then return end
+ local value
+ if not pointsEditing and db.pointsHUD and read("boolean",UnitExists,"pet") then value=Training.points() end
+ if not pointsEditing and (not value or value<=0) then
+  if pointsFrame then pointsFrame:Hide() end
+  return
+ end
+ ensurePointsFrame()
+ local title=pointsEditing and "Vorschau · 55 freie Punkte" or
+  (value==1 and "1 freier Ausbildungspunkt" or ("%d freie Ausbildungspunkte"):format(value))
+ pointsText:SetText(title)
+ setGuideFont(pointsText,T.bold,12)
+ local measure=pointsText.GetUnboundedStringWidth or pointsText.GetStringWidth
+ local measured=measure and measure(pointsText)
+ if type(measured)=="number" and measured>185 then
+  setGuideFont(pointsText,T.bold,math.max(7,12*185/measured))
+ end
+ pointsFrame:Show()
+end
+local function stopPointsPosition()
+ if not pointsEditing then return end
+ stopPointsDrag();pointsEditing=false
+ pointsFrame:EnableMouse(false);pointsFrame:SetMovable(false);pointsFrame:SetFrameStrata("HIGH")
+ if pointsPositionButton then pointsPositionButton:SetText("Position verschieben") end
+ refreshPoints()
+end
+local function togglePointsPosition()
+ if pointsEditing then stopPointsPosition();return end
+ if InCombatLockdown() then return end
+ pointsEditing=true;ensurePointsFrame()
+ pointsFrame:SetFrameStrata("TOOLTIP");pointsFrame:SetMovable(true);pointsFrame:EnableMouse(true)
+ pointsPositionButton:SetText("Position speichern")
+ refreshPoints()
+end
+local function pointsOptions()
+ local box=CreateFrame("Frame")
+ label(box,"Punkteanzeige",16,16,450,"GameFontNormalHuge")
+ label(box,"Freie Ausbildungspunkte deines aktiven Begleiters im Spiel anzeigen.",16,49,550)
+ local b=CreateFrame("CheckButton",nil,box,"UICheckButtonTemplate")
+ b:SetPoint("TOPLEFT",12,-82)
+ label(box,"Punkteanzeige aktivieren",51,90,430):SetTextColor(1,1,1)
+ b:SetChecked(db.pointsHUD)
+ b:SetScript("OnShow",function(self) self:SetChecked(db.pointsHUD) end)
+ b:SetScript("OnClick",function(self)
+  db.pointsHUD=not not self:GetChecked()
+  if not db.pointsHUD then stopPointsPosition() end
+  refreshPoints()
+ end)
+ label(box,"Nur sichtbar, wenn freie Punkte sicher erkannt werden.",16,125,550)
+ label(box,"Anzeigegröße",16,168,185,"GameFontNormal")
+ local v=label(box,"",239,168,76);v:SetJustifyH("CENTER")
+ local minus,plus
+ local function update()
+  v:SetText(db.pointsSize.." %");minus:SetEnabled(db.pointsSize>85);plus:SetEnabled(db.pointsSize<140)
+  placePoints()
+ end
+ local function move(n) db.pointsSize=M.scale(db.pointsSize+n);update() end
+ minus=button(box,"−",200,161,34,function() move(-5) end)
+ plus=button(box,"+",319,161,34,function() move(5) end)
+ update()
+ pointsPositionButton=button(box,"Position verschieben",16,207,190,togglePointsPosition)
+ button(box,"Position zurücksetzen",215,207,190,function()
+  stopPointsDrag();db.pointsX,db.pointsY=.72,.30;placePoints()
+ end)
+ label(box,"Vorschau mit linker Maustaste ziehen und Position speichern.",16,248,550)
+ label(box,"Im normalen Spiel bleibt die Anzeige mausklick-durchlässig.",16,270,550)
+ box:SetScript("OnHide",stopPointsPosition)
+ return box
+end
 local function options()
  if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
  local box=CreateFrame("Frame")
@@ -1071,6 +1189,17 @@ local function options()
   button(box,"Lernmeldung einstellen",344,78,190,function()
    if Settings.OpenToCategory and learnCategory then Settings.OpenToCategory(learnCategory:GetID()) end
   end)
+  local pointsChild=pointsOptions()
+  local pointsCategory
+  if Settings.RegisterCanvasLayoutSubcategory then
+   pointsCategory=Settings.RegisterCanvasLayoutSubcategory(category,pointsChild,"Punkteanzeige")
+  else
+   pointsCategory=Settings.RegisterCanvasLayoutCategory(pointsChild,"Begleiter-Guide: Punkteanzeige")
+   Settings.RegisterAddOnCategory(pointsCategory)
+  end
+  button(box,"Punkteanzeige einstellen",365,209,169,function()
+   if Settings.OpenToCategory and pointsCategory then Settings.OpenToCategory(pointsCategory:GetID()) end
+  end)
  end
 end
 local f=CreateFrame("Frame")
@@ -1091,7 +1220,10 @@ f:SetScript("OnEvent",function(self,event,unit)
   for key in pairs(M.alertLimits) do db[key]=M.alertValue(key,db[key]) end
   db.learnX=M.fraction(db.learnX)
   db.learnY=M.fraction(type(db.learnY)=="number" and db.learnY==db.learnY and db.learnY or .86)
-  build();options()
+  db.pointsHUD=db.pointsHUD==true;db.pointsSize=M.scale(db.pointsSize)
+  db.pointsX=M.fraction(type(db.pointsX)=="number" and db.pointsX==db.pointsX and math.abs(db.pointsX)<math.huge and db.pointsX or .72)
+  db.pointsY=M.fraction(type(db.pointsY)=="number" and db.pointsY==db.pointsY and math.abs(db.pointsY)<math.huge and db.pointsY or .30)
+  build();options();refreshPoints()
   if SlashCmdList then
    SLASH_BEGLEITERGUIDEOPTIONS1=OPTIONS_COMMAND
    SLASH_BEGLEITERGUIDEOPTIONS2=OPTIONS_SHORT_COMMAND
@@ -1106,8 +1238,8 @@ f:SetScript("OnEvent",function(self,event,unit)
   end
   for _,name in ipairs({"PLAYER_LEVEL_UP","PLAYER_ENTERING_WORLD","ZONE_CHANGED_NEW_AREA","PLAYER_EQUIPMENT_CHANGED","UNIT_PET","UNIT_LEVEL",
                           "SPELLS_CHANGED","SPELL_TEXT_UPDATE","MERCHANT_SHOW","MERCHANT_UPDATE","MERCHANT_CLOSED","TRAINER_SHOW","TRAINER_UPDATE","TRAINER_CLOSED","CHAT_MSG_SYSTEM","UNIT_PET_TRAINING_POINTS","PLAYER_REGEN_DISABLED","PLAYER_REGEN_ENABLED","DISPLAY_SIZE_CHANGED","UI_SCALE_CHANGED"}) do self:RegisterEvent(name) end
- elseif event=="DISPLAY_SIZE_CHANGED" or event=="UI_SCALE_CHANGED" then apply();placeLearnToast()
- elseif event=="PLAYER_REGEN_DISABLED" then stopLearnPosition(true);refresh()
+ elseif event=="DISPLAY_SIZE_CHANGED" or event=="UI_SCALE_CHANGED" then apply();placeLearnToast();placePoints()
+ elseif event=="PLAYER_REGEN_DISABLED" then stopLearnPosition(true);stopPointsPosition();refresh()
  elseif event=="MERCHANT_SHOW" then
   merchantEpoch=merchantEpoch+1;local epoch=merchantEpoch
   Ammo.begin()
@@ -1157,5 +1289,20 @@ f:SetScript("OnEvent",function(self,event,unit)
   Training.clearCosts();trainingEpoch=trainingEpoch+1;refresh()
  elseif event~="UNIT_PET" and event~="UNIT_LEVEL" or readable(unit,"string") and (unit=="player" or unit=="pet") then
   refresh()
+ end
+ if event=="UNIT_PET_TRAINING_POINTS" or event=="PLAYER_ENTERING_WORLD" or event=="PLAYER_REGEN_ENABLED"
+  or event=="TRAINER_UPDATE" or event=="TRAINER_CLOSED" or event=="SPELLS_CHANGED" or event=="SPELL_TEXT_UPDATE"
+  or (event=="UNIT_PET" or event=="UNIT_LEVEL") and readable(unit,"string") and (unit=="player" or unit=="pet") then
+  refreshPoints()
+  -- Pet/world data can become readable just after the transition. A bounded
+  -- retry reads the current pet, never a captured value; no continuous polling.
+  if event=="UNIT_PET" or event=="PLAYER_ENTERING_WORLD" then
+   pointsEpoch=pointsEpoch+1;local epoch=pointsEpoch
+   if hunter and db.pointsHUD and C_Timer and C_Timer.After then
+    for _,delay in ipairs({.2,.7}) do
+     C_Timer.After(delay,function() if epoch==pointsEpoch then refreshPoints() end end)
+    end
+   end
+  end
  end
 end)
